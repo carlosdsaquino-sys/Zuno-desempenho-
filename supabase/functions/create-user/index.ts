@@ -3,7 +3,8 @@ import { createClient } from 'npm:@supabase/supabase-js@2.57.4';
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Client-Info, Apikey',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-supabase-api-version',
+  'Access-Control-Max-Age': '86400',
 };
 
 const ROLES = ['admin', 'manager', 'operator'] as const;
@@ -75,8 +76,9 @@ Deno.serve(async (req: Request) => {
   try {
     const admin = adminClient();
 
-    // GET reports whether bootstrap is needed; it reveals no profile or user data.
+    // GET reports whether bootstrap is needed; kept for diagnostics but requires an authenticated admin.
     if (req.method === 'GET') {
+      if (!(await callerIsAdmin(req, admin))) return error('Somente administradores podem acessar esta operação', 403);
       const { count, error: countError } = await admin.from('profiles').select('id', { count: 'exact', head: true });
       if (countError) return error(countError.message, 500);
       return json({ hasUsers: (count ?? 0) > 0 });

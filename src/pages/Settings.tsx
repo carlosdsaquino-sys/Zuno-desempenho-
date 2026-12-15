@@ -1,5 +1,5 @@
 ﻿import { useCallback, useEffect, useState } from 'react';
-import { Users, ScrollText, Loader2, ShieldCheck, ShieldX, UserPlus, Sun, Moon, History, FlaskConical } from 'lucide-react';
+import { Users, ScrollText, Loader2, ShieldCheck, ShieldX, UserPlus, Sun, Moon, History, FlaskConical, Volume2, VolumeX, Play } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useApp } from '@/context/AppContext';
 import { logAction } from '@/services/audit';
@@ -8,6 +8,7 @@ import { formatDateTime, isValidEmail } from '@/lib/utils';
 import { ROLE_LABELS, type AuditLog, type Profile, type UserRole } from '@/lib/types';
 import { confirmDiscardChanges, useFormDraft } from '@/lib/useFormDraft';
 import { FormDraftStatus } from '@/components/FormDraftStatus';
+import { getSoundEnabled, getSoundVolume, previewSound, setSoundEnabled, setSoundVolume } from '@/lib/sound';
 
 async function functionErrorMessage(error: unknown, fallback: string): Promise<string> {
   if (!error) return fallback;
@@ -34,13 +35,15 @@ export function SettingsPage() {
   const [invitePassword, setInvitePassword] = useState('');
   const [saving, setSaving] = useState(false);
   const [deactivateTarget, setDeactivateTarget] = useState<Profile | null>(null);
+  const [soundEnabled, setSoundEnabledState] = useState<boolean>(() => getSoundEnabled());
+  const [soundVolume, setSoundVolumeState] = useState<number>(() => Math.round(getSoundVolume() * 100));
 
   const isAdmin = profile?.role === 'admin';
 
   const load = useCallback(async () => {
     setLoading(true);
     if (demoMode) {
-      // No authenticated Supabase session in demo mode: profile/audit tables are protected by RLS.
+      // No authenticated Supabase session in demo mode: profile/audit tações are protected by RLS.
       setUsers([profile].filter(Boolean) as Profile[]);
       setLogs([]);
       setLoading(false);
@@ -72,7 +75,7 @@ export function SettingsPage() {
     } catch (err) { notify('error', err instanceof Error ? err.message : 'Não foi possível criar o usuário.'); }
     finally { setSaving(false); }
   };
-  const requestCloseInvite = async () => {
+  const requestloseInvite = async () => {
     const hasChanges = inviteEmailDraft.isDirty || inviteNameDraft.isDirty || inviteRoleDraft.isDirty || !!invitePassword;
     if (!(await confirmDiscardChanges(hasChanges))) return;
     inviteEmailDraft.discardDraft(''); inviteNameDraft.discardDraft(''); inviteRoleDraft.discardDraft('operator'); modalOpenDraft.clearDraft(); setInvitePassword(''); setModalOpen(false);
@@ -97,14 +100,91 @@ export function SettingsPage() {
     await logAction('change_role', 'user', user.id, { role }, profile.email); notify('success', 'Perfil de acesso atualizado.'); await load();
   };
 
+
+  const handleSoundEnabled = (enabled: boolean) => {
+    setSoundEnabledState(enabled);
+    setSoundEnabled(enabled);
+  };
+
+  const handleSoundVolume = (value: number) => {
+    const next = Math.min(100, Math.max(0, value));
+    setSoundVolumeState(next);
+    setSoundVolume(next / 100);
+  };
+
+  const preferencesCard = (
+    <div className="sigep-panel">
+      <div className="flex items-center gap-2 border-b border-slate-100 px-5 py-4 dark:border-white/[0.06]">
+        {soundEnabled ? <Volume2 className="h-5 w-5 text-brand-600 dark:text-brand-300" /> : <VolumeX className="h-5 w-5 text-brand-600 dark:text-brand-300" />}
+        <h2 className="font-semibold text-slate-900 dark:text-white">Preferências</h2>
+      </div>
+      <div className="space-y-5 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p className="text-sm font-medium text-slate-900 dark:text-white">Tema</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">Escolha entre modo claro e escuro.</p>
+          </div>
+          <button onClick={toggleTheme} className="sigep-btn-secondary">
+            {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            Tema {theme === 'dark' ? 'claro' : 'escuro'}
+          </button>
+        </div>
+
+        <div className="border-t border-slate-100 pt-5 dark:border-white/[0.06]">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="max-w-xl">
+              <p className="text-sm font-medium text-slate-900 dark:text-white">Efeitos sonoros</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Toca um som curto ao concluir operações com sucesso ou quando ocorrer erro. Não toca em avisos informativos.</p>
+            </div>
+            <label className="inline-flex cursor-pointer items-center gap-3 text-sm text-slate-700 dark:text-slate-200">
+              <span>{soundEnabled ? 'Ativados' : 'Desativados'}</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={soundEnabled}
+                onClick={() => handleSoundEnabled(!soundEnabled)}
+                className={'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors ' + (soundEnabled ? 'border-brand-500 bg-brand-500' : 'border-slate-300 bg-slate-200 dark:border-white/10 dark:bg-white/10')}
+              >
+                <span className={'inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ' + (soundEnabled ? 'translate-x-6' : 'translate-x-1')} />
+              </button>
+            </label>
+          </div>
+
+          <div className="mt-4 grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-slate-300">Volume ({soundVolume}%)</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={soundVolume}
+                onChange={(e) => handleSoundVolume(Number(e.target.value))}
+                className="w-full accent-brand-500"
+              />
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => previewSound('success')} className="sigep-btn-secondary">
+                <Play className="h-4 w-4" /> Testr sucesso
+              </button>
+              <button type="button" onClick={() => previewSound('error')} className="sigep-btn-secondary">
+                <Play className="h-4 w-4" /> Testr erro
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
   if (!isAdmin) {
     return (
       <div className="space-y-5">
         <PageHeader
-          title="Administração"
-          description="Acesso restrito a administradores."
+          title="Configurações"
+          description="Preferências da sua contaçõestá dispositivo."
         />
-        <div className="sigep-panel"><EmptyState icon={<ShieldX className="h-6 w-6" />} title="Apenas administradores podem acessar esta área" description="Se você precisa de acesso, solicite a um administrador." /></div>
+        {preferencesCard}
+        <div className="sigep-panel"><EmptyState icon={<ShieldX className="h-6 w-6" />} title="ÁÁrea administrativaçõestita" description="Usuários, permissões e auditoria ficam disponíveis apenas para administradores." /></div>
       </div>
     );
   }
@@ -115,15 +195,9 @@ export function SettingsPage() {
         title="Administração"
         description="Usuários, permissões, preferências e auditoria."
         actions={
-          <>
-            <button onClick={toggleTheme} className="sigep-btn-secondary">
-              {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-              Tema {theme === 'dark' ? 'claro' : 'escuro'}
-            </button>
-            <button onClick={() => { if (demoMode) { notify('info', 'Criação de usuários requer autenticação real (desativada no modo demonstração).'); return; } setModalOpen(true); }} className="sigep-btn-primary">
-              <UserPlus className="h-4 w-4" /> Novo usuário
-            </button>
-          </>
+          <button onClick={() => { if (demoMode) { notify('info', 'Criação de usuários requer autenticação real (desativada no modo demonstração).'); return; } setModalOpen(true); }} className="sigep-btn-primary">
+            <UserPlus className="h-4 w-4" /> Novo usuário
+          </button>
         }
       />
 
@@ -136,6 +210,8 @@ export function SettingsPage() {
           </div>
         </div>
       )}
+
+      {preferencesCard}
 
       {loading ? <Spinner label="Carregando..." /> : (
         <>
@@ -160,7 +236,7 @@ export function SettingsPage() {
           </div>
 
           <div className="sigep-panel">
-            <div className="flex items-center gap-2 border-b border-slate-100 px-5 py-4 dark:border-white/[0.06]"><ScrollText className="h-5 w-5 text-brand-600 dark:text-brand-300" /><h2 className="font-semibold text-slate-900 dark:text-white">Logs de auditoria (últimos 100)</h2></div>
+            <div className="flex items-center gap-2 border-b border-slate-100 px-5 py-4 dark:border-white/[0.06]"><ScrollText className="h-5 w-5 text-brand-600 dark:text-brand-300" /><h2 className="font-semibold text-slate-900 dark:text-white">Logs de auditoria (úúltimos 100)</h2></div>
             {logs.length === 0 ? <EmptyState icon={<History className="h-5 w-5" />} title={demoMode ? 'Auditoria indisponível no modo demonstração' : 'Sem registros de auditoria'} description={demoMode ? 'Logs exigem sessão autenticada por causa das políticas RLS.' : undefined} /> : (
               <ul className="divide-y divide-slate-100 dark:divide-white/[0.06] max-h-96 overflow-y-auto">{logs.map((l) => (<li key={l.id} className="px-5 py-3 flex items-start justify-between gap-3 text-sm"><div><p className="text-slate-900 dark:text-white"><span className="font-medium">{l.user_email || 'Sistema'}</span> {l.action} em <span className="font-medium">{l.entity}</span></p>{Object.keys(l.details ?? {}).length > 0 && <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 break-all">{JSON.stringify(l.details)}</p>}</div><span className="text-xs text-slate-400 shrink-0">{formatDateTime(l.created_at)}</span></li>))}</ul>
             )}
@@ -170,13 +246,13 @@ export function SettingsPage() {
 
       <Modal
         open={modalOpen}
-        onClose={requestCloseInvite}
+        onClose={requestloseInvite}
         title="Novo usuário"
         size="md"
         footer={
           <>
             <FormDraftStatus status={inviteEmailDraft.status} className="mr-auto" />
-            <button onClick={requestCloseInvite} className="sigep-btn-secondary">Cancelar</button>
+            <button onClick={requestloseInvite} className="sigep-btn-secondary">Cancelar</button>
             <button onClick={handleInvite} disabled={saving} className="sigep-btn-primary disabled:opacity-60">{saving && <Loader2 className="h-4 w-4 animate-spin" />}Criar usuário</button>
           </>
         }

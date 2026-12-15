@@ -1,6 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import {
   BarChart3, FileDown, FileSpreadsheet,
 } from 'lucide-react';
@@ -17,6 +15,7 @@ import {
 } from 'recharts';
 import { demoList } from '@/lib/demoStore';
 import { SIGEP_PURPLE } from '@/lib/theme';
+import { exportBrandedReportPdf, type PdfMetric } from '@/lib/reportPdf';
 import { useFormDraft } from '@/lib/useFormDraft';
 
 type ReportKind =
@@ -31,11 +30,11 @@ type ReportKind =
   | 'recurrences';
 
 const REPORT_LABELS: Record<ReportKind, string> = {
-  production_by_team: 'Produção por equipe',
-  ranking: 'Ranking de equipes',
+  production_by_team: 'Produção porà equipe',
+  ranking: 'Ranking deàs equipes',
   credits: 'Créditos de pontos',
   deductions: 'Descontos de pontos',
-  balance: 'Saldo por equipe',
+  balance: 'Saldo porà equipe',
   services_executed: 'Serviços executados',
   visit_history: 'Histórico de visitas',
   occurrences: 'Ocorrências registradas',
@@ -73,7 +72,7 @@ export function ReportsPage() {
       setCategories(demoList<Category>('categories'));
       setSegments(demoList<Segment>('segments'));
       setCredits(demoList<PointCredit>('point_credits'));
-      setOccurrences(demoList<Occurrence>('occurrences'));
+      setOccurrences(demoList<Occurrence>('occurrences').filter((o) => !o.deleted_at));
       setVisits(demoList<Visit>('visits'));
       setMembers(demoList<TeamMember>('team_members'));
       setLoading(false);
@@ -86,7 +85,7 @@ export function ReportsPage() {
       supabase.from('categories').select('*').order('name'),
       supabase.from('segments').select('*').order('name'),
       supabase.from('point_credits').select('*').order('credit_date', { ascending: false }),
-      supabase.from('occurrences').select('*').order('occurred_date', { ascending: false }),
+      supabase.from('occurrences').select('*').is('deleted_at', null).order('occurred_date', { ascending: false }),
       supabase.from('visits').select('*').order('visit_date', { ascending: false }),
       supabase.from('team_members').select('*'),
     ]);
@@ -111,13 +110,13 @@ export function ReportsPage() {
     [from, to]
   );
 
-  const teamName = (id: string | null) => teams.find((t) => t.id === id)?.name ?? '—';
-  const segName = (id: string | null) => segments.find((s) => s.id === id)?.name ?? '—';
-  const catName = (id: string | null) => categories.find((c) => c.id === id)?.name ?? '—';
-  const svcLabel = (id: string) => {
+  const teamName = useCallback((id: string | null) => teams.find((t) => t.id === id)?.name ?? '—', [teams]);
+  const segName = useCallback((id: string | null) => segments.find((s) => s.id === id)?.name ?? '—', [segments]);
+  const catName = useCallback((id: string | null) => categories.find((c) => c.id === id)?.name ?? '—', [categories]);
+  const svcLabel = useCallback((id: string) => {
     const s = services.find((x) => x.id === id);
     return s ? `${formatServiceCode(s.code)} — ${s.name}` : '—';
-  };
+  }, [services]);
 
   // Services touched by the selected team via visits (for team/service filters)
   const teamServiceIds = useMemo(() => {
@@ -254,24 +253,88 @@ export function ReportsPage() {
     }
   }, [kind, teams, filteredCredits, filteredOccurrences, filteredServices, filteredVisits, catName, segName, svcLabel, teamName]);
 
-  const exportPDF = () => {
+  const buildPdfMetrics = (): PdfMetric[] => {
+    const rows = report?.rows ?? [];
+    const sum = (key: string) => rows.reduce((acc, r) => acc + (Number((r as Record<string, unknown>)[key]) || 0), 0);
+    switch (kind) {
+      case 'production_by_team':
+      case 'ranking':
+      case 'balance': {
+        const creditsTotal = sum('Créditos');
+        const deductionsTotal = sum('Descontos');
+        return [
+          { label: 'Equipes', value: String(rows.length), tone: 'slate' },
+          { label: 'Créditos', value: String(creditsTotal), tone: 'green' },
+          { label: 'Descontos', value: String(deductionsTotal), tone: 'red' },
+          { label: 'Saldo geral', value: String(creditsTotal - deductionsTotal), tone: 'purple' },
+        ];
+      }
+      case 'credits':
+        return [
+          { label: 'Registros', value: String(rows.length), tone: 'slate' },
+          { label: 'Total de pontos', value: String(sum('Pontos')), tone: 'green' },
+          { label: 'Equipes', value: String(new Set(rows.map((r) => String((r as Record<string, unknown>).Equipe))).size), tone: 'purple' },
+        ];
+      case 'deductions':
+        return [
+          { label: 'Registros', value: String(rows.length), tone: 'slate' },
+          { label: 'Pontos descontados', value: String(sum('Pontos')), tone: 'red' },
+          { label: 'Equipes', value: String(new Set(rows.map((r) => String((r as Record<string, unknown>).Equipe))).size), tone: 'purple' },
+        ];
+      case 'services_executed':
+        return [
+          { label: 'Serviços', value: String(rows.length), tone: 'slate' },
+          { label: 'Total de pontos', value: String(sum('Pontos')), tone: 'purple' },
+          { label: 'Concluídos', value: String(rows.filter((r) => String((r as Record<string, unknown>).Status) === 'Concluído').length), tone: 'green' },
+        ];
+      case 'visit_history':
+        return [
+          { label: 'Visitas', value: String(rows.length), tone: 'slate' },
+          { label: 'Equipes', value: String(new Set(rows.map((r) => String((r as Record<string, unknown>).Equipe))).size), tone: 'purple' },
+          { label: 'Serviços', value: String(new Set(rows.map((r) => String((r as Record<string, unknown>)['Serviço']))).size), tone: 'green' },
+        ];
+      case 'occurrences':
+        return [
+          { label: 'Ocorrências', value: String(rows.length), tone: 'slate' },
+          { label: 'Pontos descontados', value: String(sum('Pontos')), tone: 'red' },
+          { label: 'Dentro da garantia', value: String(rows.filter((r) => String((r as Record<string, unknown>).Garantia) === 'Dentro').length), tone: 'purple' },
+        ];
+      case 'recurrences':
+        return [
+          { label: 'Reincidências', value: String(rows.length), tone: 'slate' },
+          { label: 'Ocorrências (total)', value: String(sum('Ocorrências')), tone: 'red' },
+        ];
+      default:
+        return [{ label: 'Registros', value: String(rows.length), tone: 'slate' }];
+    }
+  };
+
+  const exportPDF = async () => {
     if (!report || report.rows.length === 0) {
       notify('info', 'Nada a exportar com os filtros atuais.');
       return;
     }
-    const doc = new jsPDF();
-    doc.setFontSize(14);
-    doc.text(REPORT_LABELS[kind], 14, 16);
-    doc.setFontSize(9);
-    doc.text(`Período: ${from ? formatDate(from) : 'início'} a ${to ? formatDate(to) : 'hoje'}`, 14, 22);
-    autoTable(doc, {
-      startY: 26,
-      head: [report.columns],
-      body: report.rows.map((r) => report.columns.map((c) => String((r as Record<string, unknown>)[c] ?? ''))),
-      styles: { fontSize: 8 },
-      headStyles: { fillColor: [13, 148, 136] },
-    });
-    doc.save(`${kind}.pdf`);
+    try {
+      const now = new Date();
+      const generatedAt = `${now.toLocaleDateString('pt-BR')} ${now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+      const periodLabel = `${from ? formatDate(from) : 'início'} a ${to ? formatDate(to) : 'hoje'}`;
+      const filters: string[] = [];
+      if (fTeam) filters.push(`Equipe: ${teamName(fTeam)}`);
+      if (fService) filters.push(`Serviço: ${svcLabel(fService)}`);
+      if (fCategory) filters.push(`Categoria: ${catName(fCategory)}`);
+      if (fSegment) filters.push(`Segmento: ${segName(fSegment)}`);
+      await exportBrandedReportPdf({
+        title: REPORT_LABELS[kind],
+        subtitle: filters.length ? `Filtros: ${filters.join(' | ')}` : undefined,
+        periodLabel,
+        generatedAt,
+        columns: report.columns,
+        rows: report.rows as Record<string, unknown>[],
+        metrics: buildPdfMetrics(),
+      });
+    } catch {
+      notify('error', 'Não foi possível gerar o PDF. Tente novamente.');
+    }
   };
 
   const exportExcel = () => {
@@ -294,7 +357,7 @@ export function ReportsPage() {
     <div className="space-y-5">
       <PageHeader
         title="Relatórios"
-        description="Dados reais do banco com filtros por período, equipe, serviço, categoria e segmento."
+        description="Dados reais do banco com filtros por período,à equipe, serviço, categoria e segmento."
       />
 
       <div className="sigep-panel p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">

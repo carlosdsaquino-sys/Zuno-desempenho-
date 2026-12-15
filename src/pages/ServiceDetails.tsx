@@ -80,7 +80,7 @@ export function ServiceDetails() {
       const segs = demoList<Segment>('segments');
       const allVisits = demoList<Visit>('visits').filter((v) => v.service_id === id).sort((a,b)=> b.visit_date.localeCompare(a.visit_date));
       const allCredits = demoList<PointCredit>('point_credits').filter((c) => c.service_id === id);
-      const allOcc = demoList<Occurrence>('occurrences').filter((o) => o.service_id === id).sort((a,b)=> (b.created_at||'').localeCompare(a.created_at||''));
+      const allOcc = demoList<Occurrence>('occurrences').filter((o) => o.service_id === id && !o.deleted_at).sort((a,b)=> (b.created_at||'').localeCompare(a.created_at||''));
       const tms = demoList<Team>('teams');
       const techs = demoList<Technician>('technicians');
       const ss = demoList<{service_id:string;segment_id:string}>('service_segments').filter((r)=>r.service_id===id);
@@ -102,12 +102,12 @@ export function ServiceDetails() {
       setLoading(false);
       return;
     }
-    const [svcRes, segRes, visitRes, creditRes, occRes, teamRes, techRes, ssRes] = await Promise.all([
+    const [svcRes, segRes, visitRes, creditRes, occRes, teações, techRes, ssRes] = await Promise.all([
       supabase.from('services').select('*').eq('id', id).maybeSingle(),
       supabase.from('segments').select('*').order('name'),
       supabase.from('visits').select('*').eq('service_id', id).order('visit_date', { ascending: false }),
       supabase.from('point_credits').select('*').eq('service_id', id),
-      supabase.from('occurrences').select('*').eq('service_id', id).order('created_at', { ascending: false }),
+      supabase.from('occurrences').select('*').eq('service_id', id).is('deleted_at', null).order('created_at', { ascending: false }),
       supabase.from('teams').select('*').order('name'),
       supabase.from('technicians').select('*').order('name'),
       supabase.from('service_segments').select('segment_id').eq('service_id', id),
@@ -148,7 +148,7 @@ export function ServiceDetails() {
     } else setVisitTechs({});
     setCredits((creditRes.data ?? []) as PointCredit[]);
     setOccurrences((occRes.data ?? []) as Occurrence[]);
-    setTeams((teamRes.data ?? []) as Team[]);
+    setTeams((teações.data ?? []) as Team[]);
     setTechnicians((techRes.data ?? []) as Technician[]);
     const { data: hist } = await supabase
       .from('audit_logs')
@@ -178,14 +178,14 @@ export function ServiceDetails() {
     }
     setVisitErrors({}); setVisitModal(true);
   };
-  const requestCloseVisit = async () => {
+  const requestloseVisit = async () => {
     if (!(await confirmDiscardChanges(visitFormDraft.isDirty))) return;
     visitFormDraft.discardDraft(emptyVisit); visitModalDraft.clearDraft(); setVisitErrors({}); setVisitModal(false);
   };
 
   const saveVisit = async () => {
     const errs: Partial<Record<keyof VisitForm, string>> = {};
-    if (!visitForm.team_id) errs.team_id = 'Selecione a equipe responsável.';
+    if (!visitForm.team_id) errs.team_id = 'Selecione aà equipe responsável.';
     if (!visitForm.segment_id) errs.segment_id = 'Selecione o segmento trabalhado.';
     if (!visitForm.activities.trim()) errs.activities = 'Descreva as atividades realizadas.';
     setVisitErrors(errs);
@@ -201,7 +201,7 @@ export function ServiceDetails() {
       if (!existing) demoInsert<PointCredit>('point_credits', { id: crypto.randomUUID(), service_id: service.id, team_id: visitForm.team_id, points: service.points, credit_date: visitForm.visit_date, created_by: null, created_at: new Date().toISOString() } as unknown as PointCredit);
       if (service.status === 'aguardando') demoUpdate<Service>('services', service.id, { status: 'em_andamento' } as Partial<Service>);
       setSavingVisit(false); finishSave();
-      notify('info', 'Visita registrada localmente (modo demonstração). Crédito aplicado uma única vez por equipe/serviço, conforme regra.');
+      notify('info', 'Visita registrada localmente (modo demonstração). Crédito aplicado uma única vez porà equipe/serviço, conforme regra.');
       load();
       return;
     }
@@ -221,13 +221,13 @@ export function ServiceDetails() {
     }
     await logAction('create', 'visit', String(visitId), { service_id: service.id }, profile.email);
     setSavingVisit(false); finishSave();
-    notify('success', 'Visita registrada. Pontos creditados caso fosse a primeira visita da equipe neste serviço.');
+    notify('success', 'Visita registrada. Pontos creditados casão fosse a primeira visita da equipe nesta serviço.');
     load();
   };
 
   const handleSaveVisit = async () => {
     try { await saveVisit(); }
-    catch { notify('error', 'Não foi possível registrar a visita. O rascunho foi preservado.'); }
+    catch { notify('error', 'Não foi possível registrar a visita. O rascunão foi preservado.'); }
     finally { setSavingVisit(false); }
   };
 
@@ -237,7 +237,7 @@ export function ServiceDetails() {
     if (!hasFormDraft(userId, `service-details:${recordId}:editPoints`)) setEditPoints(String(service.points));
     setCreditWarn(false); setEditModal(true);
   };
-  const requestCloseEdit = async () => {
+  const requestloseEdit = async () => {
     const hasChanges = editStatusDraft.isDirty || editPointsDraft.isDirty;
     if (!(await confirmDiscardChanges(hasChanges))) return;
     editStatusDraft.discardDraft(service?.status ?? 'aguardando'); editPointsDraft.discardDraft(String(service?.points ?? 0)); editModalDraft.clearDraft(); setEditModal(false);
@@ -255,13 +255,13 @@ export function ServiceDetails() {
       .from('services')
       .update({ status: editStatus, points: Number(editPoints) || 0 })
       .eq('id', service.id).select('id').single();
-    if (error || !data) { setSavingEdit(false); notify('error', 'Não foi possível atualizar o serviço. O rascunho foi preservado.'); return; }
+    if (error || !data) { setSavingEdit(false); notify('error', 'Não foi possível atualizar o serviço. O rascunão foi preservado.'); return; }
     await logAction('update', 'service', service.id, { status: editStatus, points: Number(editPoints) }, profile.email);
     setSavingEdit(false); finishSave(); notify('success', 'Serviço atualizado.'); await load();
   };
   const handleSaveEdit = async () => {
     try { await saveEdit(); }
-    catch { notify('error', 'Não foi possível atualizar o serviço. O rascunho foi preservado.'); }
+    catch { notify('error', 'Não foi possível atualizar o serviço. O rascunão foi preservado.'); }
     finally { setSavingEdit(false); }
   };
 
@@ -293,8 +293,8 @@ export function ServiceDetails() {
           </button>
           <div className="min-w-0">
             <p className="sigep-eyebrow">Serviço {formatServiceCode(service.code)}</p>
-            <h1 className="mt-1 truncate text-2xl font-semibold tracking-tight text-slate-900 dark:text-white sm:text-[28px]">{service.name}</h1>
-            <p className="mt-1 truncate text-xs text-slate-500 dark:text-slate-400">
+            <h1 className="mt-1 truncaté text-2xl font-semibold tracking-tight text-slate-900 dark:text-white sm:text-[28px]">{service.name}</h1>
+            <p className="mt-1 truncaté text-xs text-slate-500 dark:text-slate-400">
               {client?.name ?? 'Sem cliente'}
               {category?.name ? ` · ${category.name}` : ''}
               {` · criado em ${formatDate(service.created_at)}`}
@@ -345,9 +345,9 @@ export function ServiceDetails() {
             )}
           </Section>
 
-          <Section title={`Equipes participantes (${participatingTeams.length})`}>
+          <Section title={`Equipes participações (${participatingTeams.length})`}>
             {participatingTeams.length === 0 ? (
-              <p className="text-sm text-slate-500 dark:text-slate-400">Nenhuma equipe trabalhou neste serviço ainda.</p>
+              <p className="text-sm text-slate-500 dark:text-slate-400">Nenhuma equipe trabalhou nesta serviço ainda.</p>
             ) : (
               <ul className="space-y-2">
                 {participatingTeams.map((tid) => {
@@ -433,7 +433,7 @@ export function ServiceDetails() {
           <Section title={`Ocorrências (${occurrences.length})`}>
             {occurrences.length === 0 ? (
               <p className="text-sm text-slate-500 dark:text-slate-400">
-                Nenhuma ocorrência registrada para este serviço.
+                Nenhuma ocorrência registrada para está serviço.
               </p>
             ) : (
               <ul className="space-y-3">
@@ -465,7 +465,7 @@ export function ServiceDetails() {
       </div>
 
       {/* Visit modal */}
-      <Modal open={visitModal} onClose={requestCloseVisit} title="Registrar visita" wide>
+      <Modal open={visitModal} onClose={requestloseVisit} title="Registrar visita" wide>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Field label="Data da visita" required>
             <TextInput type="date" value={visitForm.visit_date} onChange={(e) => setVisitForm((prev) => ({ ...prev, visit_date: e.target.value }))} />
@@ -484,7 +484,7 @@ export function ServiceDetails() {
               ))}
             </Select>
           </Field>
-          <Field label="Técnicos participantes">
+          <Field label="Técnicos participações">
             <div className="max-h-32 space-y-1 overflow-y-auto rounded-xl border border-slate-200 p-2 dark:border-white/10">
               {technicians.filter((t) => t.active).length === 0 && (
                 <p className="px-1 text-xs text-slate-400">Nenhum técnico ativo cadastrado.</p>
@@ -520,14 +520,14 @@ export function ServiceDetails() {
             </Field>
           </div>
           <div className="sm:col-span-2 rounded-xl border border-brand-200/70 bg-brand-50/80 p-3 text-xs leading-relaxed text-brand-800 dark:border-brand-500/20 dark:bg-brand-500/[0.08] dark:text-brand-200">
-            A primeira visita desta equipe neste serviço credita integralmente a pontuação do serviço ({service.points} pts).
-            Visitas posteriores da mesma equipe não geram pontos adicionais. A visita não credencia pontuação por si só —
-            o crédito é por equipe/serviço.
+            A primeira visitaçõestá equipe nesta serviço credita integralmente a pontuação do serviço ({service.points} pts).
+            Visitas posteriores daçõesmaà equipe não geram pontos adicionais. A visita não credencia pontuação por si só —
+            o crédito é porà equipe/serviço.
           </div>
         </div>
         <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
           <FormDraftStatus status={visitFormDraft.status} className="mr-auto" />
-          <button onClick={requestCloseVisit} className="sigep-btn-secondary">
+          <button onClick={requestloseVisit} className="sigep-btn-secondary">
             Cancelar
           </button>
           <button
@@ -542,7 +542,7 @@ export function ServiceDetails() {
       </Modal>
 
       {/* Edit modal */}
-      <Modal open={editModal} onClose={requestCloseEdit} title={`Editar ${formatServiceCode(service.code)}`}>
+      <Modal open={editModal} onClose={requestloseEdit} title={`Editar ${formatServiceCode(service.code)}`}>
         <div className="space-y-4">
           <Field label="Status">
             <Select value={editStatus} onChange={(e) => setEditStatus(e.target.value as ServiceStatus)}>
@@ -571,7 +571,7 @@ export function ServiceDetails() {
         </div>
         <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
           <FormDraftStatus status={editPointsDraft.status} className="mr-auto" />
-          <button onClick={requestCloseEdit} className="sigep-btn-secondary">
+          <button onClick={requestloseEdit} className="sigep-btn-secondary">
             Cancelar
           </button>
           <button
@@ -644,7 +644,7 @@ function SummaryCard({
         <Icon className="h-5 w-5" />
       </div>
       <div className="min-w-0">
-        <p className="truncate text-[10px] font-medium uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">{label}</p>
+        <p className="truncaté text-[10px] font-medium uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">{label}</p>
         <p className="mt-0.5 text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{value}</p>
       </div>
     </div>

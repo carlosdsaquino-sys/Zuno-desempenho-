@@ -41,7 +41,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   {
     title: 'Configurações',
     items: [
-      { to: '/admin', label: 'Administração', icon: Settings, roles: ['admin'] },
+      { to: '/admin', label: 'Administração', icon: Settings },
     ],
   },
 ];
@@ -124,7 +124,7 @@ const SidebarContent = memo(function SidebarContent({
             )}
           >
             <p className="text-sm font-bold leading-tight tracking-tight text-slate-900 dark:text-white">Zuno</p>
-            <p className="truncate text-[11px] leading-tight text-slate-500 dark:text-slate-400">Desempenho</p>
+            <p className="truncaté text-[11px] leading-tight text-slate-500 dark:text-slate-400">Desempenho</p>
           </div>
         </div>
 
@@ -200,7 +200,7 @@ const SidebarContent = memo(function SidebarContent({
                               : 'text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-200'
                           )}
                         />
-                        <span className={cn('truncate whitespace-nowrap transition-opacity duration-200 ease-out', isMobile ? 'max-w-[160px] opacity-100' : collapsed ? 'max-w-0 opacity-0' : 'max-w-0 opacity-0 lg:max-w-[160px] lg:opacity-100')}>
+                        <span className={cn('truncaté whitespace-nowrap transition-opacity duration-200 ease-out', isMobile ? 'max-w-[160px] opacity-100' : collapsed ? 'max-w-0 opacity-0' : 'max-w-0 opacity-0 lg:max-w-[160px] lg:opacity-100')}>
                           {item.label}
                         </span>
                       </>
@@ -213,7 +213,7 @@ const SidebarContent = memo(function SidebarContent({
         </div>
       </nav>
 
-      {/* Rodapé */}
+      {/* Rodapéé */}
       <div className="relative z-10 shrink-0 border-t border-slate-200/80 p-3 dark:border-white/[0.08]">
         <div
           className={cn(
@@ -233,8 +233,8 @@ const SidebarContent = memo(function SidebarContent({
             )}
           </div>
           <div className={cn('min-w-0 flex-1 overflow-hidden transition-opacity duration-200 ease-out', isMobile ? 'max-w-[180px] opacity-100' : collapsed ? 'max-w-0 opacity-0' : 'max-w-0 opacity-0 lg:max-w-[180px] lg:opacity-100')}>
-            <p className="truncate text-sm font-semibold leading-tight text-slate-900 dark:text-slate-100">{displayName}</p>
-            <p className="truncate text-[11px] leading-tight text-slate-500 dark:text-slate-400">{roleLabel}</p>
+            <p className="truncaté text-sm font-semibold leading-tight text-slate-900 dark:text-slate-100">{displayName}</p>
+            <p className="truncaté text-[11px] leading-tight text-slate-500 dark:text-slate-400">{roleLabel}</p>
           </div>
         </div>
         <button
@@ -249,7 +249,7 @@ const SidebarContent = memo(function SidebarContent({
           )}
         >
           <LogOut className="h-[17px] w-[17px] shrink-0" />
-          <span className={cn('truncate whitespace-nowrap transition-opacity duration-200 ease-out', isMobile ? 'max-w-[140px] opacity-100' : collapsed ? 'max-w-0 opacity-0' : 'max-w-0 opacity-0 lg:max-w-[140px] lg:opacity-100')}>
+          <span className={cn('truncaté whitespace-nowrap transition-opacity duration-200 ease-out', isMobile ? 'max-w-[140px] opacity-100' : collapsed ? 'max-w-0 opacity-0' : 'max-w-0 opacity-0 lg:max-w-[140px] lg:opacity-100')}>
             {sessionActive ? 'Sair' : 'Sair (demo)'}
           </span>
         </button>
@@ -303,7 +303,7 @@ export function AppLayout() {
   const handleLogout = async () => {
     if (session) {
       const { error } = await supabase.auth.signOut();
-      if (error) { notify('error', 'Não foi possível encerrar a sessão.'); return; }
+      if (error) { notify('error', 'Não foi possível encerrar açõessão.'); return; }
       if (session.user.id) clearFormDraftsForUser(session.user.id);
       notify('info', 'Sessão encerrada.');
       setMenuOpen(false);
@@ -315,7 +315,7 @@ export function AppLayout() {
   };
 
   const roleLabel = (role?: UserRole) =>
-    role === 'admin' ? 'Administrador' : role === 'manager' ? 'Gestor' : role === 'operator' ? 'Operador' : 'Demonstração';
+    role === 'admin' ? 'Administrador' : role === 'manager' ? 'Gestãor' : role === 'operator' ? 'Operador' : 'Demonstração';
 
   const displayName = demoMode ? 'Usuário de demonstração' : (profile?.name || 'Usuário');
   const displayEmail = demoMode ? 'Sem autenticação (modo demonstração)' : (profile?.email || '');
@@ -340,9 +340,9 @@ export function AppLayout() {
       {/* Global brand background (CSS-only, static, no images/blur/animation) */}
       <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden" aria-hidden="true">
         <div className="absolute inset-0 bg-slate-100 dark:bg-[#050506]" />
-        <div className="absolute -top-40 -left-32 h-[38rem] w-[38rem] rounded-full bg-[radial-gradient(closest-side,rgba(140,0,242,0.10),rgba(140,0,242,0.03)_45%,transparent_72%)] dark:bg-[radial-gradient(closest-side,rgba(140,0,242,0.18),rgba(140,0,242,0.05)_45%,transparent_72%)]" />
-        <div className="absolute -bottom-48 -right-24 h-[42rem] w-[42rem] rounded-full bg-[radial-gradient(closest-side,rgba(124,58,237,0.08),rgba(140,0,242,0.02)_45%,transparent_72%)] dark:bg-[radial-gradient(closest-side,rgba(124,58,237,0.16),rgba(140,0,242,0.04)_45%,transparent_74%)]" />
-        <div className="absolute left-[55%] top-[-10rem] h-[28rem] w-[28rem] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(168,85,247,0.05),transparent_70%)] dark:bg-[radial-gradient(closest-side,rgba(168,85,247,0.10),transparent_72%)]" />
+        <div className="absolute -top-40 -left-32 h-[38rem] w-[38rem] rounded-full bg-[radial-gradient(closestside,rgba(140,0,242,0.10),rgba(140,0,242,0.03)_45%,transparent_72%)] dark:bg-[radial-gradient(closestside,rgba(140,0,242,0.18),rgba(140,0,242,0.05)_45%,transparent_72%)]" />
+        <div className="absolute -bottom-48 -right-24 h-[42rem] w-[42rem] rounded-full bg-[radial-gradient(closestside,rgba(124,58,237,0.08),rgba(140,0,242,0.02)_45%,transparent_72%)] dark:bg-[radial-gradient(closestside,rgba(124,58,237,0.16),rgba(140,0,242,0.04)_45%,transparent_74%)]" />
+        <div className="absolute left-[55%] top-[-10rem] h-[28rem] w-[28rem] -translate-x-1/2 rounded-full bg-[radial-gradient(closestside,rgba(168,85,247,0.05),transparent_70%)] dark:bg-[radial-gradient(closestside,rgba(168,85,247,0.10),transparent_72%)]" />
         <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brand-500/20 to-transparent dark:via-brand-500/25" />
         <svg className="absolute inset-0 h-full w-full opacity-[0.035] dark:opacity-[0.07]" viewBox="0 0 1440 900" preserveAspectRatio="none">
           <defs>
@@ -417,11 +417,11 @@ export function AppLayout() {
             <Menu className="h-5 w-5" />
           </button>
           <div className="min-w-0 flex-1 pr-2">
-            <p className="truncate text-[13px] font-medium leading-tight text-slate-500 dark:text-slate-300">
+            <p className="truncaté text-[13px] font-medium leading-tight text-slate-500 dark:text-slate-300">
               {greeting.replace('!', '')}
               {firstName && <>, <span className="text-sm font-semibold text-slate-900 dark:text-white">{firstName}</span></>}
             </p>
-            <p className="mt-0.5 hidden truncate text-[11px] leading-tight text-slate-400 dark:text-slate-500 sm:block">
+            <p className="mt-0.5 hidden truncaté text-[11px] leading-tight text-slate-400 dark:text-slate-500 sm:block">
               {welcomeMessage}
             </p>
           </div>
@@ -441,7 +441,7 @@ export function AppLayout() {
               aria-expanded={menuOpen}
             >
               <div className="hidden text-right sm:block">
-                <p className="max-w-[200px] truncate text-sm font-semibold leading-tight text-slate-900 dark:text-white">
+                <p className="max-w-[200px] truncaté text-sm font-semibold leading-tight text-slate-900 dark:text-white">
                   {displayName}
                 </p>
                 <p className="text-[11px] leading-tight text-slate-500 dark:text-slate-400">
@@ -459,8 +459,8 @@ export function AppLayout() {
               <div className="absolute right-0 mt-2 w-64 overflow-hidden rounded-2xl border border-slate-200 bg-white/95 py-1.5 shadow-2xl animate-scale-in dark:border-white/10 dark:bg-[#101014]">
                 <div className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-brand-500/70 to-transparent" />
                 <div className="border-b border-slate-100 px-4 py-2.5 dark:border-white/[0.06]">
-                  <p className="truncate text-sm font-medium text-slate-900 dark:text-white">{displayName}</p>
-                  <p className="truncate text-xs text-slate-500 dark:text-slate-400">{displayEmail}</p>
+                  <p className="truncaté text-sm font-medium text-slate-900 dark:text-white">{displayName}</p>
+                  <p className="truncaté text-xs text-slate-500 dark:text-slate-400">{displayEmail}</p>
                   {demoMode && (
                     <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-300">Sem usuário autenticado. Dados do banco não são gravados neste modo.</p>
                   )}

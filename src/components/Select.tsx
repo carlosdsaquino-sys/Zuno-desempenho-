@@ -140,11 +140,12 @@ export function Select({
   const currentValue = value === undefined || value === null ? '' : String(value);
   const selected = options.find((option) => option.value === currentValue);
   const inactive = disabled || loading;
-  const query = search.trim().toLocaleLowerCase('pt-BR');
   const filteredOptions = useMemo(() => {
+    const normalize = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').trim();
+    const query = normalize(search);
     if (!searchable || !query) return options;
-    return options.filter((option) => `${option.text} ${option.value}`.toLocaleLowerCase('pt-BR').includes(query));
-  }, [options, query, searchable]);
+    return options.filter((option) => normalize(`${option.text} ${option.value}`).includes(query));
+  }, [options, search, searchable]);
 
   const clearCloseTimer = useCallback(() => {
     if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
@@ -155,6 +156,7 @@ export function Select({
     if (!open && !closing) return;
     setOpen(false);
     setClosing(true);
+    setSearch('');
     clearCloseTimer();
     closeTimerRef.current = window.setTimeout(() => {
       setClosing(false);
@@ -264,7 +266,7 @@ export function Select({
     if (highlightedRect.top < listRect.top) list.scrollTop -= listRect.top - highlightedRect.top;
     else if (highlightedRect.bottom > listRect.bottom) list.scrollTop += highlightedRect.bottom - listRect.bottom;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [highlightedIndex, open, filteredOptions]);
+  }, [highlightedIndex, open, filteredOptions.length]);
 
   useEffect(() => {
     if (inactive && open) closeMenu();

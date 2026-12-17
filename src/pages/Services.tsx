@@ -6,7 +6,7 @@ import {
 import { supabase } from '@/lib/supabase';
 import { useApp } from '@/context/AppContext';
 import { logAction } from '@/services/audit';
-import { createCategoryRecord, createClientRecord, DuplicateNameError } from '@/services/records';
+import { createCategoryRecord, createClientRecord, createSegmentRecord, DuplicateNameError } from '@/services/records';
 import {
   Badge, ConfirmDialog, Field, Modal, PageHeader, Select, SortHeader, Spinner, TextInput, TextArea,
 } from '@/components/ui';
@@ -81,6 +81,10 @@ export function ServicesPage() {
   const [quickCategoryName, setQuickCategoryName, quickCategoryDraft] = useFormDraft('services:quickCategoryName', '');
   const [quickCategoryError, setQuickCategoryError] = useState('');
   const [quickCategorySaving, setQuickCategorySaving] = useState(false);
+  const [quickSegmentOpen, setQuickSegmentOpen, quickSegmentOpenDraft] = useFormDraft('services:quickSegmentOpen', false);
+  const [quickSegmentName, setQuickSegmentName, quickSegmentDraft] = useFormDraft('services:quickSegmentName', '');
+  const [quickSegmentError, setQuickSegmentError] = useState('');
+  const [quickSegmentSaving, setQuickSegmentSaving] = useState(false);
   const perPage = 12;
 
   const load = useCallback(async () => {
@@ -180,6 +184,12 @@ export function ServicesPage() {
   const requestCloseQuickCategory = async () => {
     if (!(await confirmDiscardChanges(quickCategoryDraft.isDirty))) return;
     quickCategoryDraft.discardDraft(''); quickCategoryOpenDraft.clearDraft(); setQuickCategoryError(''); setQuickCategoryOpen(false);
+  };
+
+  const requestCloseQuickSegment = async () => {
+    if (quickSegmentSaving) return;
+    if (!(await confirmDiscardChanges(quickSegmentDraft.isDirty))) return;
+    quickSegmentDraft.discardDraft(''); quickSegmentOpenDraft.clearDraft(); setQuickSegmentError(''); setQuickSegmentOpen(false);
   };
 
   const validate = (): boolean => {
@@ -296,6 +306,35 @@ export function ServicesPage() {
     await load();
   };
 
+
+  const handleQuickCreateSegment = async () => {
+    if (!profile) { notify('error', 'É necessário um perfil ativo para cadastrar segmentos.'); return; }
+    const name = quickSegmentName.trim();
+    setQuickSegmentError('');
+    if (!name) { setQuickSegmentError('Informe o nome do segmento.'); return; }
+
+    setQuickSegmentSaving(true);
+    try {
+      const created = await createSegmentRecord(name, {
+        demoMode,
+        userEmail: profile.email,
+        existingNames: segments.map((segment) => segment.name),
+      });
+
+      setSegments((prev) => [...prev, created].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')));
+      setForm((prev) => ({ ...prev, segment_ids: prev.segment_ids.includes(created.id) ? prev.segment_ids : [...prev.segment_ids, created.id] }));
+      quickSegmentDraft.discardDraft();
+      setQuickSegmentError('');
+      quickSegmentOpenDraft.clearDraft(); setQuickSegmentOpen(false);
+      notify('success', demoMode ? 'Segmento cadastrado localmente (modo demonstração).' : 'Segmento cadastrado com sucesso.');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Não foi possível cadastrar o segmento.';
+      setQuickSegmentError(err instanceof DuplicateNameError ? message : '');
+      notify('error', message);
+    } finally {
+      setQuickSegmentSaving(false);
+    }
+  };
   const handleSave = async () => {
     try { await saveService(); }
     catch (err) { notify('error', err instanceof Error ? `${err.message} O rascunho foi preservado.` : 'Não foi possível salvar o serviço. O rascunho foi preservado.'); }
@@ -446,7 +485,7 @@ export function ServicesPage() {
       <Modal
         open={modalOpen}
         onClose={() => {
-          if (quickClientOpen || quickCategoryOpen) return;
+          if (quickClientOpen || quickCategoryOpen || quickSegmentOpen) return;
           requestClose();
         }}
         title={editing ? `Editar serviço ${formatServiceCode(editing.code)}` : 'Novo serviço'}
@@ -463,13 +502,19 @@ export function ServicesPage() {
           <div className="sm:col-span-2"><Field label="Nome do serviço" required error={errors.name}><TextInput value={form.name} onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))} placeholder="Ex.: Instalação de rede no prédio A" /></Field></div>
           <Field label="Cliente">
             <div className="flex items-center gap-2">
-              <Select value={form.client_id} onChange={(e) => setForm((prev) => ({ ...prev, client_id: e.target.value }))} className="min-w-0 flex-1"><option value="">Selecione...</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
+              <Select searchable searchPlaceholder="Pesquisar cliente..." value={form.client_id} onChange={(e) => setForm((prev) => ({ ...prev, client_id: e.target.value }))} className="min-w-0 flex-1" placeholder="Selecione...">
+                <option value="">Selecione...</option>
+                {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </Select>
               <button type="button" onClick={() => { if (!hasFormDraft(userId, 'services:quickClient')) quickClientDraft.setBaseline({ ...emptyQuickClient }); setQuickClientErrors({}); setQuickClientOpen(true); }} className="sigep-icon-btn h-9 w-9 shrink-0 rounded-xl border border-slate-200 bg-white text-slate-500 dark:border-white/10 dark:bg-white/[0.04]" aria-label="Cadastrar novo cliente" title="Cadastrar novo cliente"><Plus className="h-4 w-4" /></button>
             </div>
           </Field>
           <Field label="Categoria">
             <div className="flex items-center gap-2">
-              <Select value={form.category_id} onChange={(e) => setForm((prev) => ({ ...prev, category_id: e.target.value }))} className="min-w-0 flex-1"><option value="">Selecione...</option>{categories.filter((c) => c.active).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
+              <Select searchable searchPlaceholder="Pesquisar categoria..." value={form.category_id} onChange={(e) => setForm((prev) => ({ ...prev, category_id: e.target.value }))} className="min-w-0 flex-1" placeholder="Selecione...">
+                <option value="">Selecione...</option>
+                {categories.filter((c) => c.active).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </Select>
               <button type="button" onClick={() => { setQuickCategoryError(''); setQuickCategoryOpen(true); }} className="sigep-icon-btn h-9 w-9 shrink-0 rounded-xl border border-slate-200 bg-white text-slate-500 dark:border-white/10 dark:bg-white/[0.04]" aria-label="Cadastrar nova categoria" title="Cadastrar nova categoria"><Plus className="h-4 w-4" /></button>
             </div>
           </Field>
@@ -479,7 +524,10 @@ export function ServicesPage() {
           <Field label="Status"><Select value={form.status} onChange={(e) => setForm((prev) => ({ ...prev, status: e.target.value as ServiceStatus }))}>{Object.entries(SERVICE_STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
           <div className="sm:col-span-2"><Field label="Descrição"><TextArea value={form.description} onChange={(e) => setForm((prev) => ({ ...prev, description: e.target.value }))} placeholder="Detalhe o escopo do serviço" /></Field></div>
           <div className="sm:col-span-2">
-            <p className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Segmentos de trabalho</p>
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <p className="text-sm font-medium text-slate-700 dark:text-slate-300">Segmentos de trabalho</p>
+              <button type="button" onClick={() => { setQuickSegmentError(''); setQuickSegmentOpen(true); }} className="sigep-icon-btn h-8 w-8 shrink-0 rounded-xl border border-slate-200 bg-white text-slate-500 dark:border-white/10 dark:bg-white/[0.04]" aria-label="Cadastrar novo segmento" title="Cadastrar novo segmento"><Plus className="h-4 w-4" /></button>
+            </div>
             <div className="flex flex-wrap gap-2">
               {segments.map((sg) => {
                 const selected = form.segment_ids.includes(sg.id);
@@ -552,6 +600,31 @@ export function ServicesPage() {
           <button type="button" onClick={requestCloseQuickCategory} className="sigep-btn-secondary">Cancelar</button>
           <button type="button" onClick={handleQuickCreateCategory} disabled={quickCategorySaving} className="sigep-btn-primary !px-3 disabled:opacity-60">
             {quickCategorySaving && <Loader2 className="h-4 w-4 animate-spin" />}Cadastrar categoria
+          </button>
+        </div>
+      </Modal>
+
+      <Modal
+        open={quickSegmentOpen}
+        onClose={requestCloseQuickSegment}
+        title="Cadastro rápido de segmento"
+        size="sm"
+      >
+        <div className="space-y-4">
+          <Field label="Nome do segmento" required error={quickSegmentError}>
+            <TextInput
+              autoFocus
+              value={quickSegmentName}
+              onChange={(e) => setQuickSegmentName(e.target.value)}
+              placeholder="Ex.: Elétrica, Hidráulica, Acabamento"
+            />
+          </Field>
+        </div>
+        <div className="mt-5 flex flex-wrap items-center justify-end gap-3">
+          <FormDraftStatus status={quickSegmentDraft.status} className="mr-auto" />
+          <button type="button" onClick={requestCloseQuickSegment} className="sigep-btn-secondary">Cancelar</button>
+          <button type="button" onClick={handleQuickCreateSegment} disabled={quickSegmentSaving} className="sigep-btn-primary !px-3 disabled:opacity-60">
+            {quickSegmentSaving && <Loader2 className="h-4 w-4 animate-spin" />}Cadastrar segmento
           </button>
         </div>
       </Modal>

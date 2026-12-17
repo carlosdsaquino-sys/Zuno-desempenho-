@@ -471,7 +471,7 @@ export function ServiceDetails() {
             <TextInput type="date" value={visitForm.visit_date} onChange={(e) => setVisitForm((prev) => ({ ...prev, visit_date: e.target.value }))} />
           </Field>
           <Field label="Equipe responsável" required error={visitErrors.team_id}>
-            <Select value={visitForm.team_id} onChange={(e) => setVisitForm((prev) => ({ ...prev, team_id: e.target.value }))}>
+            <Select searchable searchPlaceholder="Pesquisar equipe..." value={visitForm.team_id} onChange={(e) => setVisitForm((prev) => ({ ...prev, team_id: e.target.value }))} placeholder="Selecione...">
               <option value="">Selecione...</option>
               {teams.filter((t) => t.active).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             </Select>

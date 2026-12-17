@@ -1,4 +1,4 @@
-import type { Category, Client } from '@/lib/types';
+import type { Category, Client, Segment } from '@/lib/types';
 import { supabase } from '@/lib/supabase';
 import { demoInsert } from '@/lib/demoStore';
 import { logAction } from '@/services/audit';
@@ -111,5 +111,38 @@ export async function createCategoryRecord(
 
   const created = data as Category;
   await logAction('create', 'category', created.id, { name: created.name, quick_create: true }, options.userEmail);
+  return created;
+}
+
+export async function createSegmentRecord(
+  nameInput: string,
+  options: CreateRecordOptions,
+): Promise<Segment> {
+  const name = nameInput.trim();
+  const duplicateMessage = 'Já existe um segmento com este nome.';
+
+  assertNoDuplicateName(options.existingNames, name, duplicateMessage);
+
+  if (options.demoMode) {
+    return demoInsert<Segment>('segments', {
+      id: crypto.randomUUID(),
+      name,
+      description: '',
+      active: true,
+      created_at: new Date().toISOString(),
+    });
+  }
+
+  const { data, error } = await supabase
+    .from('segments')
+    .insert({ name, description: '', active: true })
+    .select('*')
+    .single();
+
+  if (error) throw supabaseError(error, 'o segmento', duplicateMessage);
+  if (!data) throw new Error('Não foi possível cadastrar o segmento.');
+
+  const created = data as Segment;
+  await logAction('create', 'segment', created.id, { name: created.name, quick_create: true }, options.userEmail);
   return created;
 }

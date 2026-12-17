@@ -161,7 +161,7 @@ export function ProductionPage() {
         }
       >
         <div className="space-y-4">
-          <Field label="Equipe" required><Select value={adjustTeamId} onChange={(e) => setAdjustTeamId(e.target.value)}><option value="">Selecione...</option>{teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select></Field>
+          <Field label="Equipe" required><Select searchable searchPlaceholder="Pesquisar equipe..." value={adjustTeamId} onChange={(e) => setAdjustTeamId(e.target.value)} placeholder="Selecione..."><option value="">Selecione...</option>{teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select></Field>
           <Field label="Pontos a descontar" required><TextInput type="number" min={1} value={adjustPoints} onChange={(e) => setAdjustPoints(e.target.value)} /></Field>
           <Field label="Justificativa" required><TextInput value={adjustReason} onChange={(e) => setAdjustReason(e.target.value)} placeholder="Motivo do ajuste" /></Field>
           <p className="rounded-xl border border-amber-200/80 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-700 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300">{demoMode ? 'Modo demonstração: o desconto será salvo apenas localmente no navegador.' : 'O desconto fica registrado permanentemente no histórico, com autoria e data. Registros originais nunca são apagados.'}</p>

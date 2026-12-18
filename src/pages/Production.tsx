@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { useApp } from '@/context/AppContext';
 import { logAction } from '@/services/audit';
 import { Field, Modal, PageHeader, Select, Spinner, TextInput } from '@/components/ui';
+import { Reveal } from '@/components/Reveal';
 import { formatDate, formatServiceCode } from '@/lib/utils';
 import { SIGEP_CHART_PALETTE, SIGEP_PURPLE } from '@/lib/theme';
 import type { PointCredit, Occurrence, Service, Team } from '@/lib/types';
@@ -118,24 +119,24 @@ export function ProductionPage() {
         <Field label="Período — até"><TextInput type="date" value={periodTo} onChange={(e) => setPeriodTo(e.target.value)} /></Field>
         {(periodFrom || periodTo) && <button onClick={() => { periodFromDraft.discardDraft(''); periodToDraft.discardDraft(''); }} className="px-3 py-2 text-sm font-medium text-slate-500 transition-colors hover:text-brand-600 dark:text-slate-400 dark:hover:text-brand-300">Limpar período</button>}
       </div>
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <Reveal className="grid grid-cols-2 lg:grid-cols-4 gap-3" delay={45}>
         <Metric label="Total de créditos" value={filteredCredits.reduce((a, c) => a + c.points, 0)} icon={Trophy} tone="emerald" />
         <Metric label="Total de descontos" value={filteredOccurrences.reduce((a, o) => a + o.points_deducted, 0)} icon={Minus} tone="red" />
         <Metric label="Saldo geral" value={filteredCredits.reduce((a, c) => a + c.points, 0) - filteredOccurrences.reduce((a, o) => a + o.points_deducted, 0)} icon={TrendingUp} tone="teal" />
         <Metric label="Equipes com pontuação" value={balances.filter((b) => b.credits > 0).length} icon={Trophy} tone="sky" />
-      </div>
-      <div className="sigep-panel p-5">
+      </Reveal>
+      <Reveal className="sigep-panel p-5" delay={90}>
         <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400 mb-4">Ranking de equipes</h2>
         {rankingChart.every((r) => r.Créditos === 0 && r.Descontos === 0) ? <p className="text-sm text-slate-500 dark:text-slate-400">Sem pontuação no período selecionado.</p> : (
           <div className="h-72"><ResponsiveContainer width="100%" height="100%"><BarChart data={rankingChart}><CartesianGrid strokeDasharray="3 3" stroke="currentColor" opacity={0.1} /><XAxis dataKey="name" tick={{ fontSize: 12 }} stroke="currentColor" opacity={0.6} /><YAxis tick={{ fontSize: 12 }} stroke="currentColor" opacity={0.6} /><Tooltip /><Legend /><Bar dataKey="Créditos" fill={SIGEP_PURPLE} radius={[4, 4, 0, 0]} /><Bar dataKey="Saldo" fill={SIGEP_CHART_PALETTE[1]} radius={[4, 4, 0, 0]} /></BarChart></ResponsiveContainer></div>
         )}
-      </div>
-      <div className="sigep-panel p-5">
+      </Reveal>
+      <Reveal className="sigep-panel p-5" delay={130}>
         <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400 mb-4">Saldo por equipe</h2>
         {balances.length === 0 ? <p className="text-sm text-slate-500 dark:text-slate-400">Nenhuma equipe cadastrada.</p> : (
           <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b border-slate-200 bg-slate-50/70 text-slate-500 dark:border-white/[0.06] dark:bg-white/[0.03] dark:text-slate-400"><th className="px-4 py-2 text-left text-xs font-semibold uppercase">Posição</th><th className="px-4 py-2 text-left text-xs font-semibold uppercase">Equipe</th><th className="px-4 py-2 text-right text-xs font-semibold uppercase">Créditos</th><th className="px-4 py-2 text-right text-xs font-semibold uppercase">Descontos</th><th className="px-4 py-2 text-right text-xs font-semibold uppercase">Saldo</th></tr></thead><tbody>{balances.map((b, i) => (<tr key={b.team.id} className="border-b border-slate-100 last:border-0 dark:border-white/[0.05]"><td className="px-4 py-2.5 text-slate-500">{i + 1}º</td><td className="px-4 py-2.5 font-medium text-slate-900 dark:text-white">{b.team.name}</td><td className={`px-4 py-2.5 text-right tabular-nums ${b.credits > 0 ? 'font-semibold text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500'}`}>{b.credits > 0 ? `+${b.credits}` : '0'}</td><td className={`px-4 py-2.5 text-right tabular-nums ${b.deductions > 0 ? 'font-semibold text-red-600 dark:text-red-400' : 'text-slate-400 dark:text-slate-500'}`}>{b.deductions > 0 ? `-${b.deductions}` : '0'}</td><td className="px-4 py-2.5 text-right font-bold tabular-nums text-slate-900 dark:text-white">{b.balance}</td></tr>))}</tbody></table></div>
         )}
-      </div>
+      </Reveal>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div className="sigep-panel p-5">
           <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400 mb-4">Histórico de créditos ({filteredCredits.length})</h2>

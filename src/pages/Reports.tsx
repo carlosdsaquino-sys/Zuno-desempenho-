@@ -5,6 +5,7 @@ import {
 import { supabase } from '@/lib/supabase';
 import { useApp } from '@/context/AppContext';
 import { Badge, EmptyState, Field, PageHeader, Select, Spinner, TextInput } from '@/components/ui';
+import { Reveal } from '@/components/Reveal';
 import { downloadCSV, formatDate, formatServiceCode } from '@/lib/utils';
 import {
   SERVICE_PRIORITY_LABELS, SERVICE_STATUS_LABELS,
@@ -411,7 +412,7 @@ export function ReportsPage() {
       ) : (
         <>
           {chartData.length > 0 && (kind === 'production_by_team' || kind === 'ranking' || kind === 'balance') && (
-            <div className="sigep-panel p-5">
+            <Reveal className="sigep-panel p-5" delay={60}>
               <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400 mb-4">Visualização</h2>
               <div className="h-64">
                 <ResponsiveContainer width="100%" height="100%">
@@ -424,14 +425,16 @@ export function ReportsPage() {
                   </BarChart>
                 </ResponsiveContainer>
               </div>
-            </div>
+            </Reveal>
           )}
 
           <div className="sigep-panel overflow-x-auto">
             <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-white/[0.06]">
-              <h2 className="font-semibold text-slate-900 dark:text-white">
-                {REPORT_LABELS[kind]} <Badge color="teal">{report!.rows.length} linha(s)</Badge>
-              </h2>
+              <Reveal className="min-w-0" delay={90}>
+                <h2 className="font-semibold text-slate-900 dark:text-white">
+                  {REPORT_LABELS[kind]} <Badge color="teal">{report!.rows.length} linha(s)</Badge>
+                </h2>
+              </Reveal>
               <div className="flex gap-2">
                 <button onClick={exportPDF} className="sigep-btn-secondary !px-3 !py-1.5 !text-xs">
                   <FileDown className="h-4 w-4" /> PDF

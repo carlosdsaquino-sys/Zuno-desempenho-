@@ -9,6 +9,7 @@ import { logAction } from '@/services/audit';
 import {
   Badge, EmptyState, Field, Modal, Select, Spinner, TextArea, TextInput,
 } from '@/components/ui';
+import { Reveal } from '@/components/Reveal';
 import { formatDate, formatDateTime, formatServiceCode, todayISO } from '@/lib/utils';
 import {
   SERVICE_PRIORITY_LABELS, SERVICE_STATUS_LABELS,
@@ -291,7 +292,7 @@ export function ServiceDetails() {
           >
             <ArrowLeft className="h-4 w-4" />
           </button>
-          <div className="min-w-0">
+          <Reveal className="min-w-0">
             <p className="sigep-eyebrow">Serviço {formatServiceCode(service.code)}</p>
             <h1 className="mt-1 truncaté text-2xl font-semibold tracking-tight text-slate-900 dark:text-white sm:text-[28px]">{service.name}</h1>
             <p className="mt-1 truncaté text-xs text-slate-500 dark:text-slate-400">
@@ -299,7 +300,7 @@ export function ServiceDetails() {
               {category?.name ? ` · ${category.name}` : ''}
               {` · criado em ${formatDate(service.created_at)}`}
             </p>
-          </div>
+          </Reveal>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Badge color={STATUS_BADGE[service.status]}>{SERVICE_STATUS_LABELS[service.status]}</Badge>
@@ -313,16 +314,16 @@ export function ServiceDetails() {
       </div>
 
       {/* Summary cards */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <Reveal className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4" delay={45}>
         <SummaryCard icon={Trophy} label="Pontos do serviço" value={`${service.points} pts`} tone="teal" />
         <SummaryCard icon={Trophy} label="Créditos registrados" value={`${totalCredits} pts`} tone="emerald" />
         <SummaryCard icon={AlertTriangle} label="Descontos" value={`${totalDeducted} pts`} tone="red" />
         <SummaryCard icon={Trophy} label="Saldo" value={`${balance} pts`} tone="sky" />
-      </div>
+      </Reveal>
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         {/* Left: info + teams */}
-        <div className="space-y-6 xl:col-span-1">
+        <Reveal className="space-y-6 xl:col-span-1" delay={80}>
           <Section title="Informações gerais">
             <dl className="space-y-2.5 text-sm">
               <InfoRow icon={Building2} label="Cliente" value={client?.name ?? '—'} />
@@ -383,10 +384,10 @@ export function ServiceDetails() {
               </ul>
             )}
           </Section>
-        </div>
+        </Reveal>
 
         {/* Right: visits + occurrences */}
-        <div className="space-y-6 xl:col-span-2">
+        <Reveal className="space-y-6 xl:col-span-2" delay={120}>
           <Section
             title={`Visitas (${visits.length})`}
             action={
@@ -461,7 +462,7 @@ export function ServiceDetails() {
               </ul>
             )}
           </Section>
-        </div>
+        </Reveal>
       </div>
 
       {/* Visit modal */}

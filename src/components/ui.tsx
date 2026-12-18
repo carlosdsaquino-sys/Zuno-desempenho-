@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { X, CheckCircle2, AlertTriangle, Info } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useApp } from '@/context/AppContext';
+import { Reveal } from './Reveal';
 
 export function PageHeader({
   eyebrow,
@@ -19,13 +20,13 @@ export function PageHeader({
 }) {
   return (
     <div className={cn('flex flex-wrap items-end justify-between gap-4', className)}>
-      <div className="min-w-0">
+      <Reveal className="min-w-0">
         {eyebrow && <p className="sigep-eyebrow mb-1.5">{eyebrow}</p>}
         <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white sm:text-[28px]">{title}</h1>
         {description && (
           <p className="mt-1 max-w-2xl text-sm leading-relaxed text-slate-500 dark:text-slate-400">{description}</p>
         )}
-      </div>
+      </Reveal>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );

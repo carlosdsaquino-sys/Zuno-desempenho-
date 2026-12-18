@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState } from 'react';
+﻿import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Clock, Play, Pause, CheckCircle2, AlertTriangle, Flame, HardHat,
@@ -9,6 +9,7 @@ import { useApp } from '@/context/AppContext';
 import {
   ConfirmDialog, PageHeader, Select, TextInput,
 } from '@/components/ui';
+import { Reveal } from '@/components/Reveal';
 import { ServicePrioritySelect, ServiceStatusSelect } from '@/components/ServiceQuickFields';
 import { cn, formatDate, formatServiceCode } from '@/lib/utils';
 import {
@@ -16,7 +17,7 @@ import {
   type Category, type Client, type Service, type ServicePriority, type ServiceStatus, type Team,
 } from '@/lib/types';
 import { demoList } from '@/lib/demoStore';
-import { useFormDraft } from '@/lib/useFormDraft';
+import { CARD_FILTERS, type DashboardCardFilter } from '@/lib/dashboardFilters';
 import {
   updateServiceField,
   type ServiceQuickField, type ServiceQuickValue,
@@ -33,19 +34,31 @@ interface DashboardData {
   activeTeams: number;
 }
 
+interface DashboardCardDef {
+  label: string;
+  value: number;
+  icon: typeof Clock;
+  tone: StatTone;
+  filter?: DashboardCardFilter;
+  route?: string;
+  hint?: string;
+}
+
 export function Dashboard() {
   const { viewMode, setViewMode, notify, demoMode, profile } = useApp();
   const navigate = useNavigate();
   const [data, setData] = useState<DashboardData | null>(null);
   const [serviceTeams, setServiceTeams] = useState<Map<string, Set<string>>>(new Map());
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useFormDraft('dashboard:search', '');
-  const [fStatus, setFStatus] = useFormDraft('dashboard:fStatus', '');
-  const [fPriority, setFPriority] = useFormDraft('dashboard:fPriority', '');
-  const [fCategory, setFCategory] = useFormDraft('dashboard:fCategory', '');
-  const [fTeam, setFTeam] = useFormDraft('dashboard:fTeam', '');
+  const [search, setSearch] = useState('');
+  const [fStatus, setFStatus] = useState('');
+  const [fPriority, setFPriority] = useState('');
+  const [fCategory, setFCategory] = useState('');
+  const [fTeam, setFTeam] = useState('');
   const [updatingFields, setUpdatingFields] = useState<Set<string>>(new Set());
   const [confirmStatusTarget, setConfirmStatusTarget] = useState<{ service: Service; nextStatus: ServiceStatus } | null>(null);
+  const [cardFilter, setCardFilter] = useState<DashboardCardFilter | null>(null);
+  const servicesSectionRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     (async () => {
@@ -122,6 +135,7 @@ export function Dashboard() {
   const filtered = useMemo(() => {
     if (!data) return [];
     return data.services.filter((s) => {
+      if (cardFilter && !CARD_FILTERS[cardFilter].matches(s)) return false;
       if (fStatus && s.status !== fStatus) return false;
       if (fPriority && s.priority !== fPriority) return false;
       if (fCategory && s.category_id !== fCategory) return false;
@@ -140,7 +154,7 @@ export function Dashboard() {
       }
       return true;
     });
-  }, [data, search, fStatus, fPriority, fCategory, fTeam, serviceTeams]);
+  }, [data, search, fStatus, fPriority, fCategory, fTeam, serviceTeams, cardFilter]);
 
   const counts = useMemo(() => {
     const list = data?.services ?? [];
@@ -205,6 +219,37 @@ export function Dashboard() {
     void applyServiceFieldChange(service, 'priority', priority);
   };
 
+  const scrollTo = (ref: React.RefObject<HTMLElement | null>) => {
+    window.requestAnimationFrame(() => {
+      ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
+
+  const handleCardActivate = (card: DashboardCardDef) => {
+    if (card.filter) {
+      // Substitui qualquer filtro de card anterior; clicar no mesmo remove.
+      // Status/prioridade dos selects são limpos para não conflitar com o card;
+      // busca, categoria e equipe continuam combináveis.
+      setFStatus('');
+      setFPriority('');
+      setCardFilter((current) => current === card.filter ? null : card.filter!);
+      scrollTo(servicesSectionRef);
+      return;
+    }
+    if (card.route) {
+      navigate(card.route);
+    }
+  };
+
+  const clearAllFilters = () => {
+    setCardFilter(null);
+    setFStatus('');
+    setFPriority('');
+    setFCategory('');
+    setFTeam('');
+    setSearch('');
+  };
+
   if (loading) {
     return (
       <div className="space-y-6">
@@ -265,15 +310,15 @@ export function Dashboard() {
     );
   }
 
-  const cards: { label: string; value: number; icon: typeof Clock; tone: StatTone }[] = [
-    { label: 'Aguardando', value: counts.aguardando, icon: Clock, tone: 'amber' },
-    { label: 'Urgentes ativos', value: counts.urgentes, icon: Flame, tone: 'red' },
-    { label: 'Alta prioridade', value: counts.alta, icon: AlertTriangle, tone: 'orange' },
-    { label: 'Em andamento', value: counts.em_andamento, icon: Play, tone: 'sky' },
-    { label: 'Pausados', value: counts.pausado, icon: Pause, tone: 'slate' },
-    { label: 'Concluídos', value: counts.concluido, icon: CheckCircle2, tone: 'emerald' },
-    { label: 'Equipes ativas', value: data?.activeTeams ?? 0, icon: HardHat, tone: 'blue' },
-    { label: 'Produção (pontos)', value: data?.creditsTotal ?? 0, icon: Trophy, tone: 'brand' },
+  const cards: DashboardCardDef[] = [
+    { label: 'Aguardando', value: counts.aguardando, icon: Clock, tone: 'amber', filter: 'aguardando' },
+    { label: 'Urgentes ativos', value: counts.urgentes, icon: Flame, tone: 'red', filter: 'urgentes-ativos' },
+    { label: 'Alta prioridade', value: counts.alta, icon: AlertTriangle, tone: 'orange', filter: 'alta-prioridade' },
+    { label: 'Em andamento', value: counts.em_andamento, icon: Play, tone: 'sky', filter: 'em-andamento' },
+    { label: 'Pausados', value: counts.pausado, icon: Pause, tone: 'slate', filter: 'pausados' },
+    { label: 'Concluídos', value: counts.concluido, icon: CheckCircle2, tone: 'emerald', filter: 'concluidos' },
+    { label: 'Equipes ativas', value: data?.activeTeams ?? 0, icon: HardHat, tone: 'blue', route: '/equipes', hint: 'Abrir Equipes' },
+    { label: 'Produção (pontos)', value: data?.creditsTotal ?? 0, icon: Trophy, tone: 'brand', route: '/producao', hint: 'Abrir Produção e Pontos' },
   ];
 
   return (
@@ -289,21 +334,31 @@ export function Dashboard() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+      <Reveal className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         {cards.map((c, i) => (
-          <StatCard key={c.label} {...c} delay={i * 35} />
+          <StatCard
+            key={c.label}
+            label={c.label}
+            value={c.value}
+            icon={c.icon}
+            tone={c.tone}
+            delay={i * 35}
+            active={c.filter ? cardFilter === c.filter : false}
+            hint={c.hint}
+            onClick={() => handleCardActivate(c)}
+          />
         ))}
-      </div>
+      </Reveal>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+      <Reveal className="grid grid-cols-1 gap-4 md:grid-cols-3" delay={45}>
         <SummaryMini label="Ocorrências registradas" value={data?.occurrencesCount ?? 0} tone="amber" />
         <SummaryMini label="Pontos descontados" value={data?.deductedPoints ?? 0} tone="red" />
         <SummaryMini label="Serviços cancelados" value={counts.cancelado} tone="slate" />
-      </div>
+      </Reveal>
 
-      <div className="sigep-panel overflow-hidden">
+      <div ref={servicesSectionRef} className="sigep-panel scroll-mt-8 overflow-hidden">
         <div className="flex flex-wrap items-center gap-3 border-b border-slate-200/80 px-5 py-4 dark:border-white/[0.07]">
-          <div className="mr-auto min-w-0">
+          <Reveal className="mr-auto min-w-0" delay={80}>
             <div className="flex items-center gap-2.5">
               <span className="h-4 w-1 rounded-full bg-brand-500 shadow-[0_0_10px_rgba(140,0,242,0.45)]" aria-hidden="true" />
               <h2 className="text-[15px] font-semibold tracking-tight text-slate-900 dark:text-white">Serviços</h2>
@@ -314,7 +369,21 @@ export function Dashboard() {
             <p className="mt-0.5 truncate pl-3.5 text-xs text-slate-500 dark:text-slate-400">
               Acompanhe a operação e atualize prioridade e status
             </p>
-          </div>
+            {cardFilter && (
+              <div className="mt-2.5 flex flex-wrap items-center gap-2 pl-3.5">
+                <span className="inline-flex items-center rounded-full border border-brand-200/70 bg-brand-50 px-2.5 py-1 text-[11px] font-semibold text-brand-700 dark:border-brand-500/25 dark:bg-brand-500/10 dark:text-brand-300">
+                  Exibindo serviços: {CARD_FILTERS[cardFilter].label}
+                </span>
+                <button
+                  type="button"
+                  onClick={clearAllFilters}
+                  className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:border-brand-300 hover:text-brand-700 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-300 dark:hover:border-brand-500/40 dark:hover:text-brand-300"
+                >
+                  Limpar filtro
+                </button>
+              </div>
+            )}
+          </Reveal>
           <div className="flex items-center gap-1 rounded-xl bg-slate-100/90 p-1 dark:bg-white/[0.05]">
             <button
               onClick={() => setViewMode('cards')}
@@ -350,11 +419,17 @@ export function Dashboard() {
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <TextInput placeholder="Buscar por nome, código, cliente..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" />
           </div>
-          <Select value={fStatus} onChange={(e) => setFStatus(e.target.value)}>
+          <Select value={fStatus} onChange={(e) => {
+            setFStatus(e.target.value);
+            if (e.target.value) setCardFilter(null);
+          }}>
             <option value="">Todos os status</option>
             {Object.entries(SERVICE_STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </Select>
-          <Select value={fPriority} onChange={(e) => setFPriority(e.target.value)}>
+          <Select value={fPriority} onChange={(e) => {
+            setFPriority(e.target.value);
+            if (e.target.value) setCardFilter(null);
+          }}>
             <option value="">Todas as prioridades</option>
             {Object.entries(SERVICE_PRIORITY_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </Select>
@@ -379,7 +454,11 @@ export function Dashboard() {
                 </div>
               </div>
               <h3 className="text-base font-semibold text-slate-900 dark:text-white">Nenhum serviço encontrado</h3>
-              <p className="mt-2 max-w-sm text-sm text-slate-500 dark:text-slate-400">Ajuste os filtros ou cadastre um novo serviço para começar a acompanhar a operação.</p>
+              <p className="mt-2 max-w-sm text-sm text-slate-500 dark:text-slate-400">
+                {cardFilter
+                  ? `Nenhum serviço foi encontrado para o filtro "${CARD_FILTERS[cardFilter].label}".`
+                  : 'Ajuste os filtros ou cadastre um novo serviço para começar a acompanhar a operação.'}
+              </p>
               <button onClick={() => navigate('/servicos?new=1')} className="sigep-btn-primary mt-5">
                 <Plus className="h-4 w-4" /> Cadastrar serviço
               </button>
@@ -527,22 +606,33 @@ const STAT_GLOW: Record<StatTone, string> = {
 };
 
 function StatCard({
-  label, value, icon: Icon, tone, delay = 0,
+  label, value, icon: Icon, tone, delay = 0, active = false, hint, onClick,
 }: {
   label: string;
   value: number;
   icon: typeof Clock;
   tone: StatTone;
   delay?: number;
+  active?: boolean;
+  hint?: string;
+  onClick: () => void;
 }) {
   const t = STAT_TONES[tone];
   return (
-    <div
-      className="sigep-panel sigep-stat-card sigep-panel-hover group relative flex min-h-[132px] flex-col justify-between overflow-hidden p-4 animate-rise-in sm:min-h-[152px] sm:p-5"
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      title={hint ?? `Filtrar por ${label}`}
+      className={cn(
+        'sigep-panel sigep-stat-card sigep-panel-hover group relative flex min-h-[132px] w-full cursor-pointer flex-col justify-between overflow-hidden p-4 text-left animate-rise-in sm:min-h-[152px] sm:p-5',
+        'transition-[transform,border-color,box-shadow,background-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 active:translate-y-0',
+        active && 'border-brand-400/90 ring-2 ring-brand-500/60 ring-offset-2 ring-offset-white dark:border-brand-400/60 dark:ring-brand-400/50 dark:ring-offset-[#0E0E12]'
+      )}
       style={{ animationDelay: `${delay}ms`, '--sigep-stat-glow': STAT_GLOW[tone] } as React.CSSProperties}
     >
       <div
-        className={cn('pointer-events-none absolute -right-8 -top-10 h-28 w-28 rounded-full opacity-60 transition-opacity duration-300 group-hover:opacity-90', t.halo)}
+        className={cn('pointer-events-none absolute -right-8 -top-10 h-28 w-28 rounded-full opacity-60 transition-opacity duration-300 group-hover:opacity-90', t.halo, active && 'opacity-90')}
         aria-hidden="true"
       />
       <div className="relative flex items-start justify-between gap-3">
@@ -558,9 +648,12 @@ function StatCard({
         <p className="text-[26px] font-semibold leading-none tracking-tight text-slate-900 tabular-nums dark:text-white sm:text-[32px]">
           {value.toLocaleString('pt-BR')}
         </p>
-        <p className="mt-2.5 text-[13px] font-medium leading-snug text-slate-500 dark:text-slate-400">{label}</p>
+        <p className="mt-2.5 flex items-center gap-1.5 text-[13px] font-medium leading-snug text-slate-500 dark:text-slate-400">
+          <span>{label}</span>
+          {active && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-500 dark:bg-brand-400" aria-hidden="true" />}
+        </p>
       </div>
-    </div>
+    </button>
   );
 }
 

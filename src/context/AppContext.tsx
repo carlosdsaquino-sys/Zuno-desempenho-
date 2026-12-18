@@ -4,6 +4,26 @@ import { supabase } from '@/lib/supabase';
 import type { Profile, UserPreferences } from '@/lib/types';
 import { AUTH_REQUIRED, DEMO_PROFILE } from '@/lib/authMode';
 import { clearFormDraftsForUser } from '@/lib/useFormDraft';
+import {
+  APP_VERSION,
+  DAILY_LOGOUT_MESSAGE,
+  DAILY_WARNING_MESSAGE,
+  UPDATE_MESSAGE,
+  FORCE_SIGNOUT_STORAGE_KEY,
+  clearNotice,
+  clearSessionDay,
+  fetchPublishedVersion,
+  hasReloadGuard,
+  localDateKey,
+  markReloadGuard,
+  parseForceSignout,
+  publishForceSignoutLocally,
+  readNotice,
+  readSessionDay,
+  writeNotice,
+  writeSessionDay,
+  type SessionControlMessage,
+} from '@/lib/sessionControl';
 
 export type ToastKind = 'success' | 'error' | 'info' | 'warning';
 export interface Toast {
@@ -27,6 +47,8 @@ interface AppContextValue {
   refreshProfile: () => Promise<void>;
   authRequired: boolean;
   demoMode: boolean;
+  sessionNotice: string | null;
+  clearSessionNotice: () => void;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -62,6 +84,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   });
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const [sessionNotice, setSessionNotice] = useState<string | null>(() => readNotice());
+  const signOutLockRef = useRef(false);
+  const controlChannelRef = useRef<BroadcastChannel | null>(null);
+  const warnedDayRef = useRef<string | null>(null);
 
   const demoMode = !AUTH_REQUIRED && !session;
 
@@ -76,6 +102,51 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const dismiss = useCallback((id: number) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
+
+  const clearSessionNotice = useCallback(() => {
+    clearNotice();
+    setSessionNotice(null);
+  }, []);
+
+  /**
+   * Encerramento automático único (bloqueia chamadas concorrentes/duplicadas).
+   * Sempre usa o fluxo oficial do Supabase; o gate de App.tsx redireciona para /login.
+   */
+  const performAutoSignOut = useCallback(async (message: string, reload = false) => {
+    if (signOutLockRef.current) return;
+    signOutLockRef.current = true;
+    try {
+      writeNotice(message);
+      setSessionNotice(message);
+      notify('warning', message);
+
+      const userId = previousUserIdRef.current;
+      if (userId) clearSessionDay(userId);
+
+      const controlMessage: SessionControlMessage = { type: 'force-signout', message, reload };
+      try {
+        controlChannelRef.current?.postMessage(controlMessage);
+      } catch {
+        /* canal indisponível */
+      }
+      publishForceSignoutLocally(controlMessage);
+
+      try {
+        await supabase.auth.signOut();
+      } catch {
+        /* falha de rede não impede o bloqueio local */
+      }
+
+      // Uma versão antiga não pode continuar em uso: recarrega no login para
+      // buscar o bundle atual. Guard impede loop se a versão publicada ainda divergir.
+      if (reload && !hasReloadGuard()) {
+        markReloadGuard();
+        window.location.replace('/login');
+      }
+    } finally {
+      signOutLockRef.current = false;
+    }
+  }, [notify]);
 
   const loadPreferences = useCallback(async (userId: string) => {
     const { data } = await supabase
@@ -168,7 +239,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (mounted) { setProfile(null); setLoading(false); }
     });
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, newSession) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, newSession) => {
+      // Um login real registra o dia local de início da sessão.
+      if (event === 'SIGNED_IN' && newSession?.user) writeSessionDay(newSession.user.id);
       void handleSession(newSession);
     });
 
@@ -185,6 +258,116 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
   }, [theme]);
+
+  // Sincronização entre abas do mesmo navegador (BroadcastChannel + fallback storage).
+  useEffect(() => {
+    let channel: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      channel = new BroadcastChannel('zuno-session-control');
+      channel.onmessage = (event: MessageEvent<SessionControlMessage>) => {
+        const data = event.data;
+        if (data?.type === 'force-signout' && typeof data.message === 'string') {
+          void performAutoSignOut(data.message, !!data.reload);
+        }
+      };
+      controlChannelRef.current = channel;
+    }
+
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== FORCE_SIGNOUT_STORAGE_KEY || !event.newValue) return;
+      const message = parseForceSignout(event.newValue);
+      if (message) void performAutoSignOut(message.message, !!message.reload);
+    };
+    window.addEventListener('storage', onStorage);
+
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      try {
+        channel?.close();
+      } catch {
+        /* canal indisponível */
+      }
+      if (controlChannelRef.current === channel) controlChannelRef.current = null;
+    };
+  }, [performAutoSignOut]);
+
+  // Expiração diária + detecção de nova versão. Global: roda em qualquer rota.
+  const sessionUserId = session?.user.id ?? null;
+  useEffect(() => {
+    if (!AUTH_REQUIRED) return;
+
+    const checkDay = () => {
+      if (!sessionUserId) return;
+      const today = localDateKey();
+      const stored = readSessionDay(sessionUserId);
+      if (!stored) {
+        // Sessão restaurada sem marcação anterior: registra o dia atual.
+        writeSessionDay(sessionUserId, today);
+        return;
+      }
+      if (stored !== today) {
+        void performAutoSignOut(DAILY_LOGOUT_MESSAGE);
+        return;
+      }
+      // Aviso com 1 minuto de antecedência permite salvar rascunhos.
+      const now = new Date();
+      const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0);
+      const remaining = midnight.getTime() - now.getTime();
+      if (remaining > 0 && remaining <= 60_000 && warnedDayRef.current !== today) {
+        warnedDayRef.current = today;
+        notify('warning', DAILY_WARNING_MESSAGE);
+      }
+    };
+
+    const checkVersion = async () => {
+      const published = await fetchPublishedVersion();
+      if (!published || published === APP_VERSION) return;
+      void performAutoSignOut(UPDATE_MESSAGE, true);
+    };
+
+    // Verificação imediata cobre sessão restaurada no dia seguinte.
+    checkDay();
+    void checkVersion();
+
+    const poll = window.setInterval(() => {
+      checkDay();
+      void checkVersion();
+    }, 60_000);
+
+    // Timer de meia-noite é complementar; foco/visibilidade cobrem abas suspensas.
+    const scheduleMidnight = (): number => {
+      const now = new Date();
+      const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 2, 0);
+      return window.setTimeout(() => {
+        checkDay();
+        window.clearTimeout(midnightTimer);
+        midnightTimer = scheduleMidnight();
+      }, Math.max(1_000, next.getTime() - now.getTime()));
+    };
+    let midnightTimer = scheduleMidnight();
+
+    const onVisibility = () => {
+      if (document.visibilityState !== 'visible') return;
+      checkDay();
+      void checkVersion();
+      window.clearTimeout(midnightTimer);
+      midnightTimer = scheduleMidnight();
+    };
+    const onFocus = () => {
+      checkDay();
+      void checkVersion();
+    };
+
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', onFocus);
+
+    return () => {
+      window.clearInterval(poll);
+      window.clearTimeout(midnightTimer);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [sessionUserId, performAutoSignOut, notify]);
 
   const persistPreference = useCallback(
     async (patch: Partial<UserPreferences>) => {
@@ -234,8 +417,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       refreshProfile,
       authRequired: AUTH_REQUIRED,
       demoMode,
+      sessionNotice,
+      clearSessionNotice,
     }),
-    [session, profile, loading, profileLoading, theme, toggleTheme, viewMode, setViewMode, toasts, notify, dismiss, refreshProfile, demoMode]
+    [session, profile, loading, profileLoading, theme, toggleTheme, viewMode, setViewMode, toasts, notify, dismiss, refreshProfile, demoMode, sessionNotice, clearSessionNotice]
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

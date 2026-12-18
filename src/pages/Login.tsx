@@ -67,6 +67,7 @@ function BrandMark({ compact }: { compact?: boolean }) {
 
 export function Login() {
   const navigate = useNavigate();
+  const { sessionNotice, clearSessionNotice } = useApp();
   const [mode, setMode] = useState<'login' | 'forgot'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -88,6 +89,7 @@ export function Login() {
     try {
       const { error: authError } = await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
       if (authError) { setError(authErrorMessage(authError.message)); return; }
+      clearSessionNotice();
       setSuccess('Login realizado com sucesso. Abrindo o Dashboard...');
       navigate('/', { replace: true });
     } catch (err) {
@@ -181,6 +183,12 @@ export function Login() {
 
                   {error && <AuthMessage kind="error">{error}</AuthMessage>}
                   {success && <AuthMessage kind="success">{success}</AuthMessage>}
+                  {sessionNotice && (
+                    <p role="alert" className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm leading-relaxed text-amber-800 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-200">
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>{sessionNotice}</span>
+                    </p>
+                  )}
 
                   <Field label="E-mail" required>
                     <div className="relative">

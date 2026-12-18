@@ -149,7 +149,7 @@ export function OccurrencesPage() {
     if (!hasFormDraft(userId, 'occurrences:new:submitKey')) submitKeyDraft.discardDraft(crypto.randomUUID());
     setResponsibility(null); setErrors({}); setModalOpen(true);
   };
-  const requestlose = async () => {
+  const requestClose = async () => {
     if (!(await confirmDiscardChanges(formDraft.isDirty))) return;
     formDraft.discardDraft(emptyForm); modalOpenDraft.clearDraft(); confirmOpenDraft.clearDraft(); submitKeyDraft.discardDraft(crypto.randomUUID()); setConfirmOpen(false); setModalOpen(false); setResponsibility(null); setErrors({});
   };
@@ -426,13 +426,13 @@ export function OccurrencesPage() {
 
       <Modal
         open={modalOpen}
-        onClose={requestlose}
+        onClose={requestClose}
         title="Nova ocorrência"
         size="xl"
         footer={
           <>
             <FormDraftStatus status={formDraft.status} className="mr-auto" />
-            <button onClick={requestlose} className="sigep-btn-secondary">
+            <button onClick={requestClose} className="sigep-btn-secondary">
               Cancelar
             </button>
             <button onClick={attemptSave} className="sigep-btn-primary">
@@ -444,7 +444,14 @@ export function OccurrencesPage() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <Field label="Serviço" required error={errors.service_id}>
-              <Select value={form.service_id} onChange={(e) => onFieldChange({ service_id: e.target.value })}>
+              <Select
+                searchable
+                searchPlaceholder="Pesquisar por código ou descrição..."
+                emptySearchText="Nenhum serviço encontrado."
+                placeholder="Selecione..."
+                value={form.service_id}
+                onChange={(e) => onFieldChange({ service_id: e.target.value })}
+              >
                 <option value="">Selecione...</option>
                 {services.map((s) => <option key={s.id} value={s.id}>{formatServiceCode(s.code)} — {s.name}</option>)}
               </Select>

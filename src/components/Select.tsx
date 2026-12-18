@@ -22,6 +22,7 @@ export interface SelectProps extends Omit<SelectHTMLAttributes<HTMLSelectElement
   placeholder?: string;
   searchable?: boolean;
   searchPlaceholder?: string;
+  emptySearchText?: string;
 }
 
 interface MenuPosition {
@@ -105,6 +106,7 @@ export function Select({
   error,
   searchable = false,
   searchPlaceholder = 'Pesquisar...',
+  emptySearchText,
   placeholder,
   name,
   id,
@@ -367,7 +369,7 @@ export function Select({
         )}
         <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto p-1" role="presentation">
           {filteredOptions.length === 0 ? (
-            <p className="px-3 py-3 text-center text-xs text-slate-500 dark:text-slate-400">{search ? 'Nenhum resultado encontrado.' : 'Nenhuma opção disponível.'}</p>
+            <p className="px-3 py-3 text-center text-xs text-slate-500 dark:text-slate-400">{search ? (emptySearchText ?? 'Nenhum resultado encontrado.') : 'Nenhuma opção disponível.'}</p>
           ) : filteredOptions.map((option, index) => {
             const isSelected = option.value === currentValue;
             const isHighlighted = index === highlightedIndex;

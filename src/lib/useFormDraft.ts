@@ -142,12 +142,14 @@ export function useFormDraft<T>(
     // Values are initialized/reset by the calling form; never replace them with empties here.
   }, [cancelPending, enabled, storageKey, userId]);
 
+  const serializedValue = useMemo(() => serialized(value), [value]);
+
   // Debounced automatic persistence. No database submission occurs here.
   useEffect(() => {
     if (!userId || !enabled) return;
     if (skipNextPersistRef.current) { skipNextPersistRef.current = false; return; }
 
-    const nextSerialized = serialized(value);
+    const nextSerialized = serializedValue;
     if (nextSerialized === lastSerializedRef.current) return;
     setStatus('saving');
     cancelPending();
@@ -158,7 +160,7 @@ export function useFormDraft<T>(
       timerRef.current = null;
     }, 350);
     return undefined;
-  }, [cancelPending, enabled, storageKey, userId, value]);
+  }, [cancelPending, enabled, serializedValue, storageKey, userId, value]);
 
   useEffect(() => cancelPending, [cancelPending]);
 
@@ -187,7 +189,7 @@ export function useFormDraft<T>(
 
   const setBaseline = useCallback((nextBaseline: T) => { baselineRef.current = clone(nextBaseline); }, []);
 
-  const dirty = serialized(value) !== serialized(baselineRef.current);
+  const dirty = serializedValue !== serialized(baselineRef.current);
   const controller = useMemo<FormDraftController<T>>(() => ({
     clearDraft,
     discardDraft,

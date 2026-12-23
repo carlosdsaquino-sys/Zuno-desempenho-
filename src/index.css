@@ -137,6 +137,10 @@
       border-color 0.22s ease,
       box-shadow 0.22s ease,
       background-color 0.22s ease;
+  }
+
+  .sigep-panel-hover:hover,
+  .sigep-panel-hover:active {
     will-change: transform;
   }
 
@@ -557,7 +561,7 @@
     animation: slide-in-left 0.24s cubic-bezier(0.22, 1, 0.36, 1);
   }
   .animate-page-enter {
-    animation: page-enter 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: page-enter 0.28s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
   .text-balance {
     text-wrap: balance;

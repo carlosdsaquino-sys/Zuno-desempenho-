@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { X, CheckCircle2, AlertTriangle, Info } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useApp } from '@/context/AppContext';
+import { useToasts } from '@/context/ToastContext';
 import { Reveal } from './Reveal';
 
 export function PageHeader({
@@ -233,7 +234,8 @@ export function ConfirmDialog({
 }
 
 export function Toaster() {
-  const { toasts, dismiss } = useApp();
+  const { dismiss } = useApp();
+  const toasts = useToasts();
   return (
     <div className="fixed bottom-4 right-4 z-[70] flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2">
       {toasts.map((t) => (

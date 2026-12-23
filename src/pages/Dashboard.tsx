@@ -156,6 +156,19 @@ export function Dashboard() {
     });
   }, [data, search, fStatus, fPriority, fCategory, fTeam, serviceTeams, cardFilter]);
 
+  const activeServices = useMemo(
+    () => filtered.filter((s) => s.status !== 'concluido' && s.status !== 'cancelado'),
+    [filtered],
+  );
+  const concludedServices = useMemo(
+    () => filtered.filter((s) => s.status === 'concluido'),
+    [filtered],
+  );
+  const canceledServices = useMemo(
+    () => filtered.filter((s) => s.status === 'cancelado'),
+    [filtered],
+  );
+
   const counts = useMemo(() => {
     const list = data?.services ?? [];
     const by = (status: ServiceStatus) => list.filter((s) => s.status === status).length;
@@ -463,68 +476,112 @@ export function Dashboard() {
                 <Plus className="h-4 w-4" /> Cadastrar serviço
               </button>
             </div>
-          ) : viewMode === 'cards' ? (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {filtered.map((s) => (
-                <ServiceCard
-                  key={s.id}
-                  service={s}
-                  clients={data?.clients ?? []}
-                  onOpen={() => navigate(`/servicos/${s.id}`)}
-                  onStatusChange={(status) => requestStatusChange(s, status)}
-                  onPriorityChange={(priority) => requestPriorityChange(s, priority)}
-                  statusSaving={updatingFields.has(`${s.id}:status`)}
-                  prioritySaving={updatingFields.has(`${s.id}:priority`)}
-                />
-              ))}
-            </div>
           ) : (
-            <div className="overflow-x-auto rounded-xl border border-slate-200/80 dark:border-white/[0.07]">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50/80 text-left text-slate-500 dark:border-white/[0.06] dark:bg-white/[0.03] dark:text-slate-400">
-                    <th className="px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide">Código</th>
-                    <th className="px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide">Serviço</th>
-                    <th className="px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide">Cliente</th>
-                    <th className="px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide">Prioridade</th>
-                    <th className="px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide">Status</th>
-                    <th className="px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide">Pontos</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.map((s) => {
-                    const client = data?.clients.find((c) => c.id === s.client_id);
-                    return (
-                      <tr
-                        key={s.id}
-                        onClick={() => navigate(`/servicos/${s.id}`)}
-                        className="cursor-pointer border-b border-slate-100 transition-colors last:border-0 hover:bg-slate-50/80 dark:border-white/[0.05] dark:hover:bg-white/[0.04]"
-                      >
-                        <td className="px-4 py-3 font-mono text-xs text-slate-500 dark:text-slate-400">{formatServiceCode(s.code)}</td>
-                        <td className="px-4 py-3 font-medium text-slate-900 dark:text-white">{s.name}</td>
-                        <td className="px-4 py-3 text-slate-600 dark:text-slate-300">{client?.name ?? '—'}</td>
-                        <td className="px-4 py-3">
-                          <ServicePrioritySelect
-                            value={s.priority}
-                            onChange={(priority) => requestPriorityChange(s, priority)}
-                            saving={updatingFields.has(`${s.id}:priority`)}
-                            ariaLabel={`Alterar prioridade de ${s.name}`}
-                          />
-                        </td>
-                        <td className="px-4 py-3">
-                          <ServiceStatusSelect
-                            value={s.status}
-                            onChange={(status) => requestStatusChange(s, status)}
-                            saving={updatingFields.has(`${s.id}:status`)}
-                            ariaLabel={`Alterar status de ${s.name}`}
-                          />
-                        </td>
-                        <td className="px-4 py-3 font-semibold tabular-nums text-slate-700 dark:text-slate-200">{s.points}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+            <div className="relative space-y-8">
+              {activeServices.length > 0 && (
+                <section aria-label="Serviços ativos">
+                  <ServicesSectionHeader
+                    title="Serviços ativos"
+                    count={activeServices.length}
+                    tone="active"
+                  />
+                  {viewMode === 'cards' ? (
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                      {activeServices.map((s) => (
+                        <ServiceCard
+                          key={s.id}
+                          service={s}
+                          clients={data?.clients ?? []}
+                          onOpen={() => navigate(`/servicos/${s.id}`)}
+                          onStatusChange={(status) => requestStatusChange(s, status)}
+                          onPriorityChange={(priority) => requestPriorityChange(s, priority)}
+                          statusSaving={updatingFields.has(`${s.id}:status`)}
+                          prioritySaving={updatingFields.has(`${s.id}:priority`)}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <ServicesTable
+                      services={activeServices}
+                      clients={data?.clients ?? []}
+                      updatingFields={updatingFields}
+                      onOpen={(id) => navigate(`/servicos/${id}`)}
+                      onStatusChange={requestStatusChange}
+                      onPriorityChange={requestPriorityChange}
+                    />
+                  )}
+                </section>
+              )}
+
+              {concludedServices.length > 0 && (
+                <section aria-label="Serviços concluídos">
+                  <ServicesSectionHeader
+                    title="Serviços concluídos"
+                    count={concludedServices.length}
+                    tone="completed"
+                  />
+                  {viewMode === 'cards' ? (
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                      {concludedServices.map((s) => (
+                        <ServiceCard
+                          key={s.id}
+                          service={s}
+                          clients={data?.clients ?? []}
+                          onOpen={() => navigate(`/servicos/${s.id}`)}
+                          onStatusChange={(status) => requestStatusChange(s, status)}
+                          onPriorityChange={(priority) => requestPriorityChange(s, priority)}
+                          statusSaving={updatingFields.has(`${s.id}:status`)}
+                          prioritySaving={updatingFields.has(`${s.id}:priority`)}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <ServicesTable
+                      services={concludedServices}
+                      clients={data?.clients ?? []}
+                      updatingFields={updatingFields}
+                      onOpen={(id) => navigate(`/servicos/${id}`)}
+                      onStatusChange={requestStatusChange}
+                      onPriorityChange={requestPriorityChange}
+                    />
+                  )}
+                </section>
+              )}
+
+              {canceledServices.length > 0 && (
+                <section aria-label="Serviços cancelados">
+                  <ServicesSectionHeader
+                    title="Serviços cancelados"
+                    count={canceledServices.length}
+                    tone="canceled"
+                  />
+                  {viewMode === 'cards' ? (
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                      {canceledServices.map((s) => (
+                        <ServiceCard
+                          key={s.id}
+                          service={s}
+                          clients={data?.clients ?? []}
+                          onOpen={() => navigate(`/servicos/${s.id}`)}
+                          onStatusChange={(status) => requestStatusChange(s, status)}
+                          onPriorityChange={(priority) => requestPriorityChange(s, priority)}
+                          statusSaving={updatingFields.has(`${s.id}:status`)}
+                          prioritySaving={updatingFields.has(`${s.id}:priority`)}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <ServicesTable
+                      services={canceledServices}
+                      clients={data?.clients ?? []}
+                      updatingFields={updatingFields}
+                      onOpen={(id) => navigate(`/servicos/${id}`)}
+                      onStatusChange={requestStatusChange}
+                      onPriorityChange={requestPriorityChange}
+                    />
+                  )}
+                </section>
+              )}
             </div>
           )}
         </div>
@@ -694,6 +751,140 @@ const PRIORITY_CARD_STYLES: Record<ServicePriority, {
   },
 };
 
+function CompletedWatermark({ variant = 'card' }: { variant?: 'card' | 'row' }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
+    >
+      <svg
+        viewBox="0 0 220 180"
+        className={cn(
+          'absolute top-1/2 -translate-y-1/2 -rotate-12 text-emerald-500/[0.12] dark:text-emerald-400/[0.11]',
+          variant === 'card'
+            ? '-right-[2%] h-[155%] w-full'
+            : '-right-[4%] h-[220%] w-[64%]',
+        )}
+        fill="none"
+      >
+        <path
+          d="M34 96 L86 146 L188 34"
+          stroke="currentColor"
+          strokeWidth="24"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </span>
+  );
+}
+
+function ServicesSectionHeader({
+  title,
+  count,
+  tone,
+}: {
+  title: string;
+  count: number;
+  tone: 'active' | 'completed' | 'canceled';
+}) {
+  const dot = {
+    active: 'bg-brand-500 shadow-[0_0_0_4px_rgba(140,0,242,0.12)]',
+    completed: 'bg-emerald-500 shadow-[0_0_0_4px_rgba(16,185,129,0.12)]',
+    canceled: 'bg-slate-400 shadow-[0_0_0_4px_rgba(148,163,184,0.12)]',
+  }[tone];
+  const badge = {
+    active: 'bg-slate-100 text-slate-600 ring-1 ring-slate-200/80 dark:bg-white/[0.05] dark:text-slate-300 dark:ring-white/10',
+    completed: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/80 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/25',
+    canceled: 'bg-slate-100 text-slate-500 ring-1 ring-slate-200/80 dark:bg-white/[0.04] dark:text-slate-400 dark:ring-white/10',
+  }[tone];
+  return (
+    <div className="mb-4 flex items-center gap-3">
+      <span className={cn('h-2 w-2 shrink-0 rounded-full', dot)} aria-hidden="true" />
+      <h3 className="text-sm font-semibold tracking-tight text-slate-900 dark:text-white">{title}</h3>
+      <span className={cn('inline-flex min-w-6 items-center justify-center rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums', badge)}>
+        {count}
+      </span>
+      <span className="h-px flex-1 bg-slate-200/80 dark:bg-white/[0.07]" aria-hidden="true" />
+    </div>
+  );
+}
+
+function ServicesTable({
+  services,
+  clients,
+  updatingFields,
+  onOpen,
+  onStatusChange,
+  onPriorityChange,
+}: {
+  services: Service[];
+  clients: Client[];
+  updatingFields: Set<string>;
+  onOpen: (id: string) => void;
+  onStatusChange: (service: Service, status: ServiceStatus) => void;
+  onPriorityChange: (service: Service, priority: ServicePriority) => void;
+}) {
+  return (
+    <div className="overflow-x-auto rounded-xl border border-slate-200/80 dark:border-white/[0.07]">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="border-b border-slate-200 bg-slate-50/80 text-left text-slate-500 dark:border-white/[0.06] dark:bg-white/[0.03] dark:text-slate-400">
+            <th className="px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide">Código</th>
+            <th className="px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide">Serviço</th>
+            <th className="px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide">Cliente</th>
+            <th className="px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide">Prioridade</th>
+            <th className="px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide">Status</th>
+            <th className="px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide">Pontos</th>
+          </tr>
+        </thead>
+        <tbody>
+          {services.map((s) => {
+            const client = clients.find((c) => c.id === s.client_id);
+            const concluded = s.status === 'concluido';
+            return (
+              <tr
+                key={s.id}
+                onClick={() => onOpen(s.id)}
+                className={cn(
+                  'cursor-pointer border-b border-slate-100 transition-colors last:border-0 dark:border-white/[0.05]',
+                  concluded
+                    ? 'bg-emerald-50/30 hover:bg-emerald-50/60 dark:bg-emerald-500/[0.03] dark:hover:bg-emerald-500/[0.06]'
+                    : 'hover:bg-slate-50/80 dark:hover:bg-white/[0.04]',
+                )}
+              >
+                <td className="px-4 py-3 font-mono text-xs text-slate-500 dark:text-slate-400">{formatServiceCode(s.code)}</td>
+                <td className="relative overflow-hidden px-4 py-3">
+                  {concluded && <CompletedWatermark variant="row" />}
+                  <span className="relative z-[1] font-medium text-slate-900 dark:text-white">{s.name}</span>
+                </td>
+                <td className="px-4 py-3 text-slate-600 dark:text-slate-300">{client?.name ?? '—'}</td>
+                <td className="px-4 py-3">
+                  <ServicePrioritySelect
+                    value={s.priority}
+                    onChange={(priority) => onPriorityChange(s, priority)}
+                    saving={updatingFields.has(`${s.id}:priority`)}
+                    ariaLabel={`Alterar prioridade de ${s.name}`}
+                  />
+                </td>
+                <td className="px-4 py-3">
+                  <ServiceStatusSelect
+                    value={s.status}
+                    onChange={(status) => onStatusChange(s, status)}
+                    saving={updatingFields.has(`${s.id}:status`)}
+                    ariaLabel={`Alterar status de ${s.name}`}
+                  />
+                </td>
+                <td className="px-4 py-3 font-semibold tabular-nums text-slate-700 dark:text-slate-200">{s.points}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function ServiceCard({
   service: s,
   clients,
@@ -713,20 +904,29 @@ function ServiceCard({
 }) {
   const client = clients.find((c) => c.id === s.client_id);
   const priorityStyle = PRIORITY_CARD_STYLES[s.priority];
+  const concluded = s.status === 'concluido';
   return (
     <div
       onClick={onOpen}
       className={cn(
         'sigep-panel group relative cursor-pointer overflow-hidden rounded-2xl p-4 pl-5 text-left transition-[transform,border-color,box-shadow,background-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
         'hover:-translate-y-1 active:translate-y-0',
-        priorityStyle.border,
-        priorityStyle.glow,
-        priorityStyle.hover,
+        concluded
+          ? 'border-emerald-400/70 shadow-[0_0_0_1px_rgba(16,185,129,0.08),0_14px_30px_-22px_rgba(16,185,129,0.35)] hover:border-emerald-400 dark:border-emerald-500/35 dark:shadow-[0_0_0_1px_rgba(16,185,129,0.10),0_16px_34px_-22px_rgba(16,185,129,0.28)] dark:hover:border-emerald-400/55'
+          : cn(priorityStyle.border, priorityStyle.glow, priorityStyle.hover),
       )}
     >
-      <span className={cn('absolute inset-y-0 left-0 w-1', priorityStyle.stripe)} aria-hidden="true" />
-      <span className={cn('pointer-events-none absolute inset-x-0 top-0 h-16 opacity-60', priorityStyle.wash)} aria-hidden="true" />
-      <div className="relative flex items-start justify-between gap-3">
+      <span className={cn('absolute inset-y-0 left-0 w-1', concluded ? 'bg-emerald-500' : priorityStyle.stripe)} aria-hidden="true" />
+      <span
+        className={cn(
+          'pointer-events-none absolute inset-x-0 top-0 h-16 opacity-60',
+          concluded ? 'bg-gradient-to-b from-emerald-500/[0.08] to-transparent dark:from-emerald-500/[0.12]' : priorityStyle.wash,
+        )}
+        aria-hidden="true"
+      />
+      {concluded && <CompletedWatermark />}
+
+      <div className="relative z-[1] flex items-start justify-between gap-3">
         <span className="min-w-0 truncate pt-1 font-mono text-[11px] text-slate-400 dark:text-slate-500">{formatServiceCode(s.code)}</span>
         <div className="shrink-0">
           <ServicePrioritySelect
@@ -741,17 +941,17 @@ function ServiceCard({
       <button
         type="button"
         onClick={(e) => { e.stopPropagation(); onOpen(); }}
-        className="relative mt-3 line-clamp-2 w-full text-left text-base font-semibold leading-snug text-slate-900 transition-colors hover:text-brand-600 dark:text-white dark:hover:text-brand-300"
+        className="relative z-[1] mt-3 line-clamp-2 w-full text-left text-base font-semibold leading-snug text-slate-900 transition-colors hover:text-brand-600 dark:text-white dark:hover:text-brand-300"
       >
         {s.name}
       </button>
 
-      <p className="relative mt-2 line-clamp-2 min-h-[2.5rem] text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+      <p className="relative z-[1] mt-2 line-clamp-2 min-h-[2.5rem] text-sm leading-relaxed text-slate-600 dark:text-slate-300">
         {s.description?.trim() ? s.description : <span className="text-slate-400 dark:text-slate-500">Sem descrição</span>}
       </p>
-      <p className="relative mt-2 truncate text-xs text-slate-500 dark:text-slate-400">{client?.name ?? 'Sem cliente'}</p>
+      <p className="relative z-[1] mt-2 truncate text-xs text-slate-500 dark:text-slate-400">{client?.name ?? 'Sem cliente'}</p>
 
-      <div className="relative mt-4 flex items-end justify-between gap-3 border-t border-slate-200/80 pt-3 dark:border-white/[0.07]">
+      <div className="relative z-[1] mt-4 flex items-end justify-between gap-3 border-t border-slate-200/80 pt-3 dark:border-white/[0.07]">
         <div className="min-w-0">
           <ServiceStatusSelect
             value={s.status}
@@ -766,7 +966,7 @@ function ServiceCard({
         </div>
       </div>
 
-      <p className="relative mt-3 text-[11px] text-slate-400 dark:text-slate-500">Criado em {formatDate(s.created_at)}</p>
+      <p className="relative z-[1] mt-3 text-[11px] text-slate-400 dark:text-slate-500">Criado em {formatDate(s.created_at)}</p>
     </div>
   );
 }

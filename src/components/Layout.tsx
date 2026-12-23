@@ -1,4 +1,5 @@
-﻿import { memo, useEffect, useState } from 'react';
+﻿import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Briefcase, Users, HardHat, Wrench, Tags,
@@ -52,6 +53,10 @@ function getGreeting(hour: number) {
   return 'Boa noite!';
 }
 
+function roleLabel(role?: UserRole) {
+  return role === 'admin' ? 'Administrador' : role === 'manager' ? 'Gestãor' : role === 'operator' ? 'Operador' : 'Demonstração';
+}
+
 interface SidebarContentProps {
   variant: 'desktop' | 'mobile';
   collapsed: boolean;
@@ -61,7 +66,6 @@ interface SidebarContentProps {
   avatarLetter: string;
   roleLabel: string;
   onLogout: () => void;
-  onToggleCollapse: () => void;
   onNavigate?: () => void;
 }
 
@@ -74,21 +78,32 @@ const SidebarContent = memo(function SidebarContent({
   avatarLetter,
   roleLabel,
   onLogout,
-  onToggleCollapse,
   onNavigate,
 }: SidebarContentProps) {
   const isMobile = variant === 'mobile';
   const [tooltip, setTooltip] = useState<{ label: string; top: number; left: number } | null>(null);
-  const navGroups = NAV_GROUPS.map((group) => ({
-    ...group,
-    items: group.items.filter((item) => !item.roles || item.roles.includes(role ?? 'operator')),
-  })).filter((group) => group.items.length > 0);
+  const navGroups = useMemo(
+    () => NAV_GROUPS.map((group) => ({
+      ...group,
+      items: group.items.filter((item) => !item.roles || item.roles.includes(role ?? 'operator')),
+    })).filter((group) => group.items.length > 0),
+    [role]
+  );
 
-  const showTooltip = (label: string, element: HTMLElement) => {
+  const showTooltip = useCallback((label: string, element: HTMLElement) => {
     if (isMobile || !collapsed) return;
     const rect = element.getBoundingClientRect();
-    setTooltip({ label, top: rect.top + rect.height / 2, left: rect.right + 12 });
-  };
+    const top = rect.top + rect.height / 2;
+    // The collapsed rail is always 80px wide, so tooltips sit just outside it.
+    const left = 92;
+    setTooltip((prev) =>
+      prev && prev.label === label && prev.top === top && prev.left === left
+        ? prev
+        : { label, top, left }
+    );
+  }, [collapsed, isMobile]);
+
+  const clearTooltip = useCallback(() => setTooltip(null), []);
 
   useEffect(() => {
     if (!collapsed) setTooltip(null);
@@ -103,14 +118,19 @@ const SidebarContent = memo(function SidebarContent({
         <div className="absolute bottom-24 left-1/2 h-40 w-40 -translate-x-1/2 rounded-full bg-brand-500/[0.06]" />
       </div>
 
-            {/* Marca */}
+      {/* Marca */}
       <div
         className={cn(
-          'relative z-10 flex h-16 shrink-0 items-center border-b border-slate-200/80 dark:border-white/[0.06]',
-          isMobile ? 'justify-between gap-3 px-4' : collapsed ? 'justify-between gap-1 px-1' : 'justify-between gap-3 px-4 md:justify-center md:px-0 lg:justify-between lg:px-4'
+          'relative z-10 flex h-16 shrink-0 items-center border-b border-slate-200/80 px-3 dark:border-white/[0.06]',
+          isMobile ? 'justify-between gap-3 px-4' : collapsed ? 'justify-start' : 'justify-start gap-3'
         )}
       >
-        <div className={cn('flex min-w-0 items-center', isMobile ? 'gap-3' : collapsed ? 'gap-0' : 'gap-3 md:gap-0 lg:gap-3')}>
+        <div
+          className={cn(
+            'flex min-w-0 items-center transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
+            isMobile ? 'gap-3' : collapsed ? 'gap-0 translate-x-[186px]' : 'gap-3 translate-x-0'
+          )}
+        >
           <img
             src={collapsed && !isMobile ? '/branding/zuno-icon-512.png' : '/branding/zuno-desempenho-logo.png'}
             alt="Zuno"
@@ -119,40 +139,25 @@ const SidebarContent = memo(function SidebarContent({
           />
           <div
             className={cn(
-              'min-w-0 overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
-              isMobile ? 'max-w-[160px] opacity-100' : collapsed ? 'max-w-0 opacity-0' : 'max-w-0 opacity-0 md:max-w-0 md:opacity-0 lg:max-w-[160px] lg:opacity-100'
+              'min-w-0 overflow-hidden transition-opacity duration-200 ease-out',
+              isMobile || !collapsed ? 'max-w-[160px] opacity-100' : 'max-w-0 opacity-0'
             )}
           >
             <p className="text-sm font-bold leading-tight tracking-tight text-slate-900 dark:text-white">Zuno</p>
             <p className="truncaté text-[11px] leading-tight text-slate-500 dark:text-slate-400">Desempenho</p>
           </div>
         </div>
-
-        {!isMobile && (
-          <button
-            onClick={onToggleCollapse}
-            className={cn(
-              'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200/80 bg-slate-50 text-slate-500 transition-all duration-200 hover:border-brand-300 hover:bg-brand-50 hover:text-brand-600 active:scale-[0.96] dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-400 dark:hover:border-brand-500/40 dark:hover:bg-brand-500/10 dark:hover:text-brand-300',
-              !collapsed && 'md:hidden lg:inline-flex'
-            )}
-            aria-label={collapsed ? 'Expandir menu' : 'Recolher menu'}
-            aria-expanded={!collapsed}
-            title={collapsed ? 'Expandir menu' : 'Recolher menu'}
-          >
-            <Menu className="h-[18px] w-[18px]" />
-          </button>
-        )}
       </div>
 
       {/* Navegação */}
-      <nav className="relative z-10 flex-1 overflow-y-auto px-3 py-4" onScroll={() => setTooltip(null)}>
+      <nav className="relative z-10 flex-1 overflow-y-auto px-3 py-4" onScroll={clearTooltip}>
         <div className="space-y-6">
           {navGroups.map((group) => (
             <div key={group.title}>
               <p
                 className={cn(
                   'mb-2 overflow-hidden whitespace-nowrap px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400 transition-opacity duration-200 ease-out dark:text-slate-500',
-                  isMobile ? 'max-h-5 opacity-100' : collapsed ? 'max-h-0 opacity-0 lg:max-h-0 lg:opacity-0' : 'max-h-0 opacity-0 lg:max-h-5 lg:opacity-100'
+                  isMobile || !collapsed ? 'max-h-5 opacity-100' : 'max-h-0 opacity-0'
                 )}
               >
                 {group.title}
@@ -165,18 +170,15 @@ const SidebarContent = memo(function SidebarContent({
                     end={item.to === '/'}
                     onClick={onNavigate}
                     onMouseEnter={(e) => showTooltip(item.label, e.currentTarget)}
-                    onMouseLeave={() => setTooltip(null)}
+                    onMouseLeave={clearTooltip}
                     onFocus={(e) => showTooltip(item.label, e.currentTarget)}
-                    onBlur={() => setTooltip(null)}
+                    onBlur={clearTooltip}
                     title={!isMobile && !collapsed ? item.label : undefined}
                     aria-label={item.label}
                     className={({ isActive }) =>
                       cn(
-                        'group relative flex items-center overflow-hidden rounded-xl px-3 py-2.5 text-[13.5px] font-medium transition-[background-color,color,box-shadow] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60',
-                        isMobile ? 'gap-3' : collapsed ? 'gap-0' : 'gap-0 lg:gap-3',
-                        !isMobile && 'md:justify-center md:px-0',
-                        !isMobile && !collapsed && 'lg:justify-start lg:px-3',
-                        !isMobile && collapsed && 'lg:justify-center lg:px-0',
+                        'group relative flex items-center gap-3 overflow-hidden rounded-xl px-3 py-2.5 text-[13.5px] font-medium transition-[background-color,color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60',
+                        isMobile || !collapsed ? 'gap-3' : 'gap-0',
                         isActive
                           ? 'bg-gradient-to-r from-brand-600 via-brand-600/80 to-brand-600/25 text-white shadow-[0_12px_30px_-18px_rgba(140,0,242,0.95)] ring-1 ring-inset ring-brand-400/30'
                           : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/[0.05] dark:hover:text-slate-100'
@@ -187,20 +189,21 @@ const SidebarContent = memo(function SidebarContent({
                       <>
                         <span
                           className={cn(
-                            'absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-brand-300 shadow-[0_0_12px_2px_rgba(192,132,252,0.55)] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
+                            'absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-brand-300 shadow-[0_0_12px_2px_rgba(192,132,252,0.55)] transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
                             isActive ? 'scale-y-100 opacity-100' : 'scale-y-0 opacity-0'
                           )}
                           aria-hidden="true"
                         />
                         <item.icon
                           className={cn(
-                            'h-[18px] w-[18px] shrink-0 transition-colors duration-200',
+                            'h-[18px] w-[18px] shrink-0 transition-[transform,color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
+                            !isMobile && collapsed && 'translate-x-[183px]',
                             isActive
                               ? 'text-white'
                               : 'text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-200'
                           )}
                         />
-                        <span className={cn('truncaté whitespace-nowrap transition-opacity duration-200 ease-out', isMobile ? 'max-w-[160px] opacity-100' : collapsed ? 'max-w-0 opacity-0' : 'max-w-0 opacity-0 lg:max-w-[160px] lg:opacity-100')}>
+                        <span className={cn('truncaté whitespace-nowrap transition-opacity duration-200 ease-out', isMobile || !collapsed ? 'max-w-[160px] opacity-100' : 'max-w-0 opacity-0')}>
                           {item.label}
                         </span>
                       </>
@@ -213,18 +216,21 @@ const SidebarContent = memo(function SidebarContent({
         </div>
       </nav>
 
-      {/* Rodapéé */}
+      {/* Rodapé */}
       <div className="relative z-10 shrink-0 border-t border-slate-200/80 p-3 dark:border-white/[0.08]">
         <div
           className={cn(
             'flex items-center rounded-xl border border-slate-200/80 bg-slate-50/90 p-2.5 dark:border-white/[0.08] dark:bg-white/[0.03]',
-            isMobile ? 'gap-3' : collapsed ? 'gap-0' : 'gap-0 lg:gap-3',
-            !isMobile && 'md:justify-center md:px-0',
-            !isMobile && !collapsed && 'lg:justify-start lg:px-2.5',
-            !isMobile && collapsed && 'lg:justify-center lg:px-0'
+            isMobile || !collapsed ? 'gap-3' : 'gap-0'
           )}
         >
-          <div className="relative shrink-0" title={!isMobile ? displayName : undefined}>
+          <div
+            className={cn(
+              'relative shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
+              !isMobile && collapsed && 'translate-x-[176px]'
+            )}
+            title={!isMobile ? displayName : undefined}
+          >
             <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-brand-700 text-sm font-semibold text-white shadow-[0_8px_20px_-10px_rgba(140,0,242,0.9)] ring-2 ring-white/80 dark:ring-white/10">
               {avatarLetter}
             </div>
@@ -232,7 +238,7 @@ const SidebarContent = memo(function SidebarContent({
               <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-500 dark:border-[#0B0B0F]" aria-hidden="true" />
             )}
           </div>
-          <div className={cn('min-w-0 flex-1 overflow-hidden transition-opacity duration-200 ease-out', isMobile ? 'max-w-[180px] opacity-100' : collapsed ? 'max-w-0 opacity-0' : 'max-w-0 opacity-0 lg:max-w-[180px] lg:opacity-100')}>
+          <div className={cn('min-w-0 flex-1 overflow-hidden transition-opacity duration-200 ease-out', isMobile || !collapsed ? 'max-w-[180px] opacity-100' : 'max-w-0 opacity-0')}>
             <p className="truncaté text-sm font-semibold leading-tight text-slate-900 dark:text-slate-100">{displayName}</p>
             <p className="truncaté text-[11px] leading-tight text-slate-500 dark:text-slate-400">{roleLabel}</p>
           </div>
@@ -241,28 +247,31 @@ const SidebarContent = memo(function SidebarContent({
           onClick={onLogout}
           title={sessionActive ? 'Sair do sistema' : 'Sair (modo demonstração)'}
           className={cn(
-            'mt-2 flex w-full items-center rounded-xl px-3 py-2 text-xs font-medium text-slate-500 transition-[background-color,color] duration-200 hover:bg-red-50 hover:text-red-600 dark:text-slate-400 dark:hover:bg-red-500/10 dark:hover:text-red-400',
-            isMobile ? 'gap-3' : collapsed ? 'gap-0' : 'gap-0 lg:gap-3',
-            !isMobile && 'md:justify-center md:px-0',
-            !isMobile && !collapsed && 'lg:justify-start lg:px-3',
-            !isMobile && collapsed && 'lg:justify-center lg:px-0'
+            'mt-2 flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium text-slate-500 transition-[background-color,color] duration-200 hover:bg-red-50 hover:text-red-600 dark:text-slate-400 dark:hover:bg-red-500/10 dark:hover:text-red-400',
+            isMobile || !collapsed ? 'gap-3' : 'gap-0'
           )}
         >
-          <LogOut className="h-[17px] w-[17px] shrink-0" />
-          <span className={cn('truncaté whitespace-nowrap transition-opacity duration-200 ease-out', isMobile ? 'max-w-[140px] opacity-100' : collapsed ? 'max-w-0 opacity-0' : 'max-w-0 opacity-0 lg:max-w-[140px] lg:opacity-100')}>
+          <LogOut
+            className={cn(
+              'h-[17px] w-[17px] shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
+              !isMobile && collapsed && 'translate-x-[183px]'
+            )}
+          />
+          <span className={cn('truncaté whitespace-nowrap transition-opacity duration-200 ease-out', isMobile || !collapsed ? 'max-w-[140px] opacity-100' : 'max-w-0 opacity-0')}>
             {sessionActive ? 'Sair' : 'Sair (demo)'}
           </span>
         </button>
       </div>
 
-      {!isMobile && collapsed && tooltip && (
+      {!isMobile && collapsed && tooltip && createPortal(
         <div
           role="tooltip"
           className="pointer-events-none fixed z-[80] -translate-y-1/2 whitespace-nowrap rounded-lg border border-slate-200 bg-white/95 px-2.5 py-1.5 text-xs font-medium text-slate-700 shadow-xl animate-fade-in dark:border-brand-500/25 dark:bg-[#16161B]/95 dark:text-slate-200"
           style={{ top: tooltip.top, left: tooltip.left }}
         >
           {tooltip.label}
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
@@ -274,12 +283,17 @@ const MemoOutlet = memo(function MemoOutlet() {
 
 export function AppLayout() {
   const { profile, theme, toggleTheme, notify, session, authRequired, demoMode } = useApp();
-  const [collapsed, setCollapsed] = useState(false);
+  // Desktop starts collapsed and expands on hover; touch devices use an explicit toggle.
+  const [hoverExpanded, setHoverExpanded] = useState(false);
+  const [touchExpanded, setTouchExpanded] = useState(false);
+  const expanded = hoverExpanded || touchExpanded;
   const [mobileOpen, setMobileOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [greeting, setGreeting] = useState(() => getGreeting(new Date().getHours()));
   const location = useLocation();
   const navigate = useNavigate();
+  const collapseTimerRef = useRef<number | null>(null);
+  const asideElementRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const updateGreeting = () => setGreeting(getGreeting(new Date().getHours()));
@@ -300,7 +314,54 @@ export function AppLayout() {
     setMenuOpen(false);
   }, [location.pathname]);
 
-  const handleLogout = async () => {
+  const cancelCollapse = useCallback(() => {
+    if (collapseTimerRef.current !== null) {
+      window.clearTimeout(collapseTimerRef.current);
+      collapseTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => cancelCollapse, [cancelCollapse]);
+
+  const handleSidebarEnter = useCallback(() => {
+    cancelCollapse();
+    if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+      setHoverExpanded(true);
+    }
+  }, [cancelCollapse]);
+
+  const handleSidebarLeave = useCallback(() => {
+    cancelCollapse();
+    // Small grace delay prevents flicker when the pointer brushes the edge.
+    collapseTimerRef.current = window.setTimeout(() => {
+      collapseTimerRef.current = null;
+      setHoverExpanded(false);
+    }, 220);
+  }, [cancelCollapse]);
+
+  const handleSidebarClickCapture = useCallback((event: React.MouseEvent<HTMLElement>) => {
+    if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    if (!touchExpanded) {
+      event.preventDefault();
+      event.stopPropagation();
+      cancelCollapse();
+      setHoverExpanded(false);
+      setTouchExpanded(true);
+    }
+  }, [cancelCollapse, touchExpanded]);
+
+  useEffect(() => {
+    if (!touchExpanded) return;
+    const handlePointerDownOutside = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (target && asideElementRef.current?.contains(target)) return;
+      setTouchExpanded(false);
+    };
+    document.addEventListener('pointerdown', handlePointerDownOutside);
+    return () => document.removeEventListener('pointerdown', handlePointerDownOutside);
+  }, [touchExpanded]);
+
+  const handleLogout = useCallback(async () => {
     if (session) {
       const { error } = await supabase.auth.signOut();
       if (error) { notify('error', 'Não foi possível encerrar açõessão.'); return; }
@@ -312,10 +373,12 @@ export function AppLayout() {
     } else {
       setMenuOpen(false);
     }
-  };
+  }, [authRequired, navigate, notify, session]);
 
-  const roleLabel = (role?: UserRole) =>
-    role === 'admin' ? 'Administrador' : role === 'manager' ? 'Gestãor' : role === 'operator' ? 'Operador' : 'Demonstração';
+  const closeMobile = useCallback(() => {
+    setMobileOpen(false);
+    setTouchExpanded(false);
+  }, []);
 
   const displayName = demoMode ? 'Usuário de demonstração' : (profile?.name || 'Usuário');
   const displayEmail = demoMode ? 'Sem autenticação (modo demonstração)' : (profile?.email || '');
@@ -326,14 +389,14 @@ export function AppLayout() {
     ? 'Sessão de demonstração ativa — os dados não são persistidos no banco.'
     : 'Que bom ter você de volta. Aqui está o resumo do seu dia.';
 
-  const sidebarProps: Omit<SidebarContentProps, 'variant' | 'collapsed' | 'onToggleCollapse' | 'onNavigate'> = {
+  const sidebarProps: Omit<SidebarContentProps, 'variant' | 'collapsed' | 'onNavigate'> = useMemo(() => ({
     role: profile?.role,
     sessionActive: !!session,
     displayName,
     avatarLetter,
     roleLabel: roleLabel(profile?.role),
     onLogout: handleLogout,
-  };
+  }), [avatarLetter, displayName, handleLogout, profile?.role, session]);
 
   return (
     <div className="relative min-h-[100dvh] w-full overflow-x-hidden bg-slate-100 dark:bg-[#050506]">
@@ -368,8 +431,7 @@ export function AppLayout() {
                 {...sidebarProps}
                 variant="mobile"
                 collapsed={false}
-                onToggleCollapse={() => setCollapsed((c) => !c)}
-                onNavigate={() => setMobileOpen(false)}
+                onNavigate={closeMobile}
               />
               <button
                 onClick={() => setMobileOpen(false)}
@@ -383,22 +445,26 @@ export function AppLayout() {
         </div>
       )}
 
-      {/* Sidebar desktop/tablet */}
+      {/* Sidebar desktop/tablet — expands as an overlay without moving the page */}
       <aside
+        ref={asideElementRef}
+        onMouseEnter={handleSidebarEnter}
+        onMouseLeave={handleSidebarLeave}
+        onClickCapture={handleSidebarClickCapture}
         className={cn(
-          'fixed left-0 top-0 z-30 hidden h-[100dvh] w-20 transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] md:block',
-          !collapsed && 'lg:w-64'
+          'fixed left-0 top-0 z-30 hidden h-[100dvh] w-64 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] md:block',
+          expanded ? 'translate-x-0' : '-translate-x-[176px]'
         )}
       >
         <SidebarContent
           {...sidebarProps}
           variant="desktop"
-          collapsed={collapsed}
-          onToggleCollapse={() => setCollapsed((c) => !c)}
+          collapsed={!expanded}
+          onNavigate={closeMobile}
         />
       </aside>
 
-      <div className={cn('flex min-h-[100dvh] min-w-0 flex-1 flex-col transition-[padding-left] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] md:pl-20', collapsed ? 'lg:pl-20' : 'lg:pl-64')}>
+      <div className="flex min-h-[100dvh] min-w-0 flex-1 flex-col md:pl-20">
         {demoMode && (
           <div className="flex items-center gap-2 border-b border-amber-200/80 bg-amber-50/90 px-4 py-2 text-xs text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/[0.07] dark:text-amber-200 sm:text-sm">
             <FlaskConical className="h-4 w-4 shrink-0" />
@@ -427,7 +493,7 @@ export function AppLayout() {
           </div>
           <button
             onClick={toggleTheme}
-            className="sigep-icon-btn h-9 w-9 rounded-xl border border-slate-200/80 bg-white/70 transition-all duration-200 dark:border-white/10 dark:bg-white/[0.03]"
+            className="sigep-icon-btn h-9 w-9 rounded-xl border border-slate-200/80 bg-white/70 transition-[background-color,border-color,color] duration-200 dark:border-white/10 dark:bg-white/[0.03]"
             aria-label="Alternar tema"
             title={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'}
           >
@@ -436,7 +502,7 @@ export function AppLayout() {
           <div className="relative">
             <button
               onClick={() => setMenuOpen((o) => !o)}
-              className="flex items-center gap-3 rounded-xl border border-transparent px-1.5 py-1.5 transition-all duration-200 hover:border-slate-200 hover:bg-slate-50 dark:hover:border-white/[0.08] dark:hover:bg-white/[0.04]"
+              className="flex items-center gap-3 rounded-xl border border-transparent px-1.5 py-1.5 transition-[background-color,border-color] duration-200 hover:border-slate-200 hover:bg-slate-50 dark:hover:border-white/[0.08] dark:hover:bg-white/[0.04]"
               aria-label="Menu do usuário"
               aria-expanded={menuOpen}
             >
@@ -483,6 +549,7 @@ export function AppLayout() {
         </main>
       </div>
       </div>
+
     </div>
   );
 }

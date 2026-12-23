@@ -6,7 +6,7 @@ import {
   type ServicePriority, type ServiceStatus,
 } from '@/lib/types';
 
-const SELECT_BASE = 'h-7 max-w-full rounded-full border border-transparent px-2 py-1 pr-6 text-xs font-medium transition-all focus:outline-none focus:ring-2 focus:ring-brand-500/50 disabled:cursor-wait disabled:opacity-70 hover:opacity-85 hover:shadow-sm';
+const SELECT_BASE = 'h-7 max-w-full rounded-full border border-transparent px-2 py-1 pr-6 text-xs font-medium transition-[opacity,box-shadow,background-color,color] focus:outline-none focus:ring-2 focus:ring-brand-500/50 disabled:cursor-wait disabled:opacity-70 hover:opacity-85 hover:shadow-sm';
 
 const STATUS_OPTIONS = Object.keys(SERVICE_STATUS_LABELS) as ServiceStatus[];
 const PRIORITY_OPTIONS = Object.keys(SERVICE_PRIORITY_LABELS) as ServicePriority[];

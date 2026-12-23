@@ -65,6 +65,7 @@ export function ServicesPage() {
   const [fCategory, setFCategory] = useFormDraft('services:fCategory', '');
   const [sort, setSort] = useState<{ field: string; dir: 'asc' | 'desc' }>({ field: 'created_at', dir: 'desc' });
   const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(25);
   const [modalOpen, setModalOpen, modalOpenDraft] = useFormDraft('services:modalOpen', false);
   const [editing, setEditing, editingDraft] = useFormDraft<Service | null>('services:editing', null);
   const draftKey = `services:${editing?.id ?? 'new'}:form`;
@@ -85,7 +86,10 @@ export function ServicesPage() {
   const [quickSegmentName, setQuickSegmentName, quickSegmentDraft] = useFormDraft('services:quickSegmentName', '');
   const [quickSegmentError, setQuickSegmentError] = useState('');
   const [quickSegmentSaving, setQuickSegmentSaving] = useState(false);
-  const perPage = 12;
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, fStatus, fPriority, fCategory, perPage]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -143,12 +147,17 @@ export function ServicesPage() {
       };
       return get(a) > get(b) ? dir : get(a) < get(b) ? -dir : 0;
     });
-    return list;
+    // Active services first; completed always last. Sort applies within each group.
+    const active = list.filter((s) => s.status !== 'concluido');
+    const completed = list.filter((s) => s.status === 'concluido');
+    return [...active, ...completed];
   }, [services, clients, search, fStatus, fPriority, fCategory, sort]);
 
   const pages = Math.max(1, Math.ceil(filtered.length / perPage));
   const clampedPage = Math.min(page, pages);
   const slice = filtered.slice((clampedPage - 1) * perPage, clampedPage * perPage);
+  const activeSlice = slice.filter((s) => s.status !== 'concluido');
+  const completedSlice = slice.filter((s) => s.status === 'concluido');
 
   const userId = session?.user.id ?? '';
   const empty: FormState = { ...emptyForm, segment_ids: [] };
@@ -408,7 +417,7 @@ export function ServicesPage() {
       ) : (
         <>
           <div className="space-y-3 md:hidden">
-            {slice.map((s) => (
+            {activeSlice.map((s) => (
               <div key={s.id} className={cn('sigep-panel sigep-panel-hover relative overflow-hidden p-4', PRIORITY_CARD[s.priority].border)}>
                 <span className={cn('absolute inset-y-0 left-0 w-1', PRIORITY_CARD[s.priority].stripe)} aria-hidden="true" />
                 <div className="relative">
@@ -432,6 +441,47 @@ export function ServicesPage() {
                 </div>
               </div>
             ))}
+            {completedSlice.length > 0 && (
+              <div className="pt-2">
+                <div className="flex items-center gap-3 px-1 py-2">
+                  <span className="h-px flex-1 bg-slate-200/80 dark:bg-white/[0.08]" aria-hidden="true" />
+                  <span className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500/80" aria-hidden="true" />
+                    Serviços concluídos
+                  </span>
+                  <span className="h-px flex-1 bg-slate-200/80 dark:bg-white/[0.08]" aria-hidden="true" />
+                </div>
+                <div className="space-y-3">
+                  {completedSlice.map((s) => (
+                    <div key={s.id} className={cn('sigep-panel sigep-panel-hover relative overflow-hidden p-4', PRIORITY_CARD[s.priority].border)}>
+                      <span className="absolute inset-y-0 left-0 w-1 bg-emerald-500/60" aria-hidden="true" />
+                      <div className="relative">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">{formatServiceCode(s.code)}</span>
+                          <Badge color={PRIORITY_BADGE[s.priority]}>{SERVICE_PRIORITY_LABELS[s.priority]}</Badge>
+                        </div>
+                        <button onClick={() => navigate(`/servicos/${s.id}`)} className="mt-1 text-left font-semibold text-slate-900 transition-colors hover:text-brand-600 dark:text-white dark:hover:text-brand-300">{s.name}</button>
+                        <p className="mt-1 truncate text-xs text-slate-500 dark:text-slate-400">{clients.find((c) => c.id === s.client_id)?.name ?? '—'}</p>
+                        <div className="mt-3 flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center gap-1.5">
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500/80" aria-hidden="true" />
+                            <Badge color={STATUS_BADGE[s.status]}>{SERVICE_STATUS_LABELS[s.status]}</Badge>
+                          </span>
+                          <span className="text-xs font-semibold text-slate-900 dark:text-white">{s.points} pts</span>
+                          <span className="text-xs text-slate-500 dark:text-slate-400">{formatDate(s.created_at)}</span>
+                        </div>
+                        <div className="mt-4 flex items-center gap-1 border-t border-slate-100 pt-3 dark:border-white/[0.06]">
+                          <button onClick={() => openEdit(s)} className="sigep-icon-btn" title="Editar"><Pencil className="h-4 w-4" /></button>
+                          {s.status !== 'cancelado' && (
+                            <button onClick={() => setCancelTarget(s)} className="sigep-icon-btn sigep-icon-btn-danger" title="Cancelar serviço"><XCircle className="h-4 w-4" /></button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
           <div className="hidden overflow-x-auto rounded-2xl md:block">
           <table className="w-full text-sm">
@@ -448,9 +498,47 @@ export function ServicesPage() {
               </tr>
             </thead>
             <tbody>
-              {slice.map((s) => (
+              {activeSlice.map((s) => (
                 <tr key={s.id} className="border-b border-slate-100 transition-colors last:border-0 hover:bg-slate-50/80 dark:border-white/[0.05] dark:hover:bg-white/[0.04]">
                   <td className="px-4 py-3"><button onClick={() => navigate(`/servicos/${s.id}`)} className="font-mono text-xs font-medium text-brand-600 transition-colors hover:text-brand-700 hover:underline dark:text-brand-300 dark:hover:text-brand-200">{formatServiceCode(s.code)}</button></td>
+                  <td className="px-4 py-3"><button onClick={() => navigate(`/servicos/${s.id}`)} className="text-left font-medium text-slate-900 transition-colors hover:text-brand-600 dark:text-white dark:hover:text-brand-300">{s.name}</button></td>
+                  <td className="px-4 py-3 text-slate-600 dark:text-slate-300">{clients.find((c) => c.id === s.client_id)?.name ?? '—'}</td>
+                  <td className="px-4 py-3"><Badge color={PRIORITY_BADGE[s.priority]}>{SERVICE_PRIORITY_LABELS[s.priority]}</Badge></td>
+                  <td className="px-4 py-3"><Badge color={STATUS_BADGE[s.status]}>{SERVICE_STATUS_LABELS[s.status]}</Badge></td>
+                  <td className="px-4 py-3 font-semibold text-slate-900 dark:text-white">{s.points}</td>
+                  <td className="px-4 py-3 text-slate-500">{formatDate(s.created_at)}</td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center justify-end gap-1">
+                      <button onClick={() => openEdit(s)} className="sigep-icon-btn" title="Editar"><Pencil className="h-4 w-4" /></button>
+                      {s.status !== 'cancelado' && (
+                        <button onClick={() => setCancelTarget(s)} className="sigep-icon-btn sigep-icon-btn-danger" title="Cancelar serviço"><XCircle className="h-4 w-4" /></button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {completedSlice.length > 0 && (
+                <tr className="border-b border-slate-200/80 bg-slate-50/40 dark:border-white/[0.06] dark:bg-white/[0.02]">
+                  <td colSpan={8} className="px-4 py-2.5">
+                    <div className="flex items-center gap-3">
+                      <span className="h-px flex-1 bg-slate-200/80 dark:bg-white/[0.08]" aria-hidden="true" />
+                      <span className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500/80" aria-hidden="true" />
+                        Serviços concluídos
+                      </span>
+                      <span className="h-px flex-1 bg-slate-200/80 dark:bg-white/[0.08]" aria-hidden="true" />
+                    </div>
+                  </td>
+                </tr>
+              )}
+              {completedSlice.map((s) => (
+                <tr key={s.id} className="border-b border-slate-100 transition-colors last:border-0 hover:bg-slate-50/80 dark:border-white/[0.05] dark:hover:bg-white/[0.04]">
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-2">
+                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500/70" aria-hidden="true" />
+                      <button onClick={() => navigate(`/servicos/${s.id}`)} className="font-mono text-xs font-medium text-brand-600 transition-colors hover:text-brand-700 hover:underline dark:text-brand-300 dark:hover:text-brand-200">{formatServiceCode(s.code)}</button>
+                    </div>
+                  </td>
                   <td className="px-4 py-3"><button onClick={() => navigate(`/servicos/${s.id}`)} className="text-left font-medium text-slate-900 transition-colors hover:text-brand-600 dark:text-white dark:hover:text-brand-300">{s.name}</button></td>
                   <td className="px-4 py-3 text-slate-600 dark:text-slate-300">{clients.find((c) => c.id === s.client_id)?.name ?? '—'}</td>
                   <td className="px-4 py-3"><Badge color={PRIORITY_BADGE[s.priority]}>{SERVICE_PRIORITY_LABELS[s.priority]}</Badge></td>
@@ -470,12 +558,30 @@ export function ServicesPage() {
             </tbody>
           </table>
         </div>
-        {pages > 1 && (
-          <div className="flex items-center justify-between border-t border-slate-200/80 px-4 py-3 dark:border-white/[0.07]">
-            <p className="text-xs text-slate-500 dark:text-slate-400">Página {clampedPage} de {pages}</p>
-            <div className="flex gap-1">
-              <button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={clampedPage <= 1} className="sigep-icon-btn disabled:opacity-40" aria-label="Página anterior"><ChevronLeft className="h-4 w-4" /></button>
-              <button onClick={() => setPage((p) => Math.min(pages, p + 1))} disabled={clampedPage >= pages} className="sigep-icon-btn disabled:opacity-40" aria-label="Próxima página"><ChevronRight className="h-4 w-4" /></button>
+        {filtered.length > 0 && (
+          <div className="flex flex-col gap-3 border-t border-slate-200/80 px-4 py-3 dark:border-white/[0.07] sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-500 dark:text-slate-400">
+              <span>Mostrando <span className="font-medium text-slate-700 dark:text-slate-200">{slice.length}</span> de <span className="font-medium text-slate-700 dark:text-slate-200">{filtered.length}</span> registros</span>
+              <label className="flex items-center gap-2">
+                <span>Por página</span>
+                <select
+                  value={perPage}
+                  onChange={(e) => setPerPage(Number(e.target.value))}
+                  className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 outline-none transition-[border-color,box-shadow] duration-200 focus:border-brand-400 focus:ring-2 focus:ring-brand-500/20 dark:border-white/[0.08] dark:bg-[#0B0B0F] dark:text-slate-200"
+                >
+                  <option value={10}>10</option>
+                  <option value={20}>20</option>
+                  <option value={25}>25</option>
+                  <option value={50}>50</option>
+                </select>
+              </label>
+            </div>
+            <div className="flex items-center gap-2">
+              <p className="text-xs text-slate-500 dark:text-slate-400">Página {clampedPage} de {pages}</p>
+              <div className="flex gap-1">
+                <button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={clampedPage <= 1} className="sigep-icon-btn disabled:opacity-40" aria-label="Página anterior"><ChevronLeft className="h-4 w-4" /></button>
+                <button onClick={() => setPage((p) => Math.min(pages, p + 1))} disabled={clampedPage >= pages} className="sigep-icon-btn disabled:opacity-40" aria-label="Próxima página"><ChevronRight className="h-4 w-4" /></button>
+              </div>
             </div>
           </div>
         )}

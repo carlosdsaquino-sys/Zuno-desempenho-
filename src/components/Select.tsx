@@ -187,7 +187,11 @@ export function Select({
     const menuHeight = Math.min(estimatedHeight, maxHeight);
     let top = placeAbove ? rect.top - menuHeight - 4 : rect.bottom + 4;
     top = Math.max(margin, Math.min(top, viewportHeight - menuHeight - margin));
-    setMenuPosition({ left, top, width, maxHeight });
+    setMenuPosition((prev) =>
+      prev && prev.left === left && prev.top === top && prev.width === width && prev.maxHeight === maxHeight
+        ? prev
+        : { left, top, width, maxHeight }
+    );
   }, []);
 
   const openMenu = useCallback(() => {
@@ -230,14 +234,19 @@ export function Select({
     if (!open) return;
     updatePosition();
     const animationFrame = window.requestAnimationFrame(() => updatePosition());
+    let scrollFrame = 0;
     const onScroll = (event: Event) => {
-      if (menuRef.current?.contains(event.target as Node)) return;
-      updatePosition();
+      if (menuRef.current?.contains(event.target as Node) || scrollFrame) return;
+      scrollFrame = window.requestAnimationFrame(() => {
+        scrollFrame = 0;
+        updatePosition();
+      });
     };
     window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', updatePosition);
     return () => {
       window.cancelAnimationFrame(animationFrame);
+      if (scrollFrame) window.cancelAnimationFrame(scrollFrame);
       window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', updatePosition);
     };
@@ -428,7 +437,7 @@ export function Select({
         aria-busy={loading || ariaBusy || undefined}
         data-value={currentValue}
         className={cn(
-          'flex w-full items-center justify-between gap-2 rounded-xl border bg-white px-3 py-2 text-sm text-slate-900 shadow-sm transition dark:bg-white/[0.04] dark:text-white',
+          'flex w-full items-center justify-between gap-2 rounded-xl border bg-white px-3 py-2 text-sm text-slate-900 shadow-sm transition-[background-color,border-color,color,box-shadow] dark:bg-white/[0.04] dark:text-white',
           'focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 dark:focus:border-brand-400/60 dark:focus:ring-brand-500/25',
           'disabled:cursor-not-allowed disabled:opacity-60',
           error ? 'border-red-400 dark:border-red-500' : 'border-slate-200 dark:border-white/10',

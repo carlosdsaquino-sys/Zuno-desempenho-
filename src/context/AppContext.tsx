@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabase';
 import type { Profile, UserPreferences } from '@/lib/types';
 import { AUTH_REQUIRED, DEMO_PROFILE } from '@/lib/authMode';
 import { clearFormDraftsForUser } from '@/lib/useFormDraft';
+import { ToastContext, type Toast, type ToastKind } from '@/context/ToastContext';
 import {
   APP_VERSION,
   DAILY_LOGOUT_MESSAGE,
@@ -25,12 +26,7 @@ import {
   type SessionControlMessage,
 } from '@/lib/sessionControl';
 
-export type ToastKind = 'success' | 'error' | 'info' | 'warning';
-export interface Toast {
-  id: number;
-  kind: ToastKind;
-  message: string;
-}
+export type { Toast, ToastKind };
 
 interface AppContextValue {
   session: Session | null;
@@ -41,7 +37,6 @@ interface AppContextValue {
   toggleTheme: () => void;
   viewMode: 'cards' | 'list';
   setViewMode: (mode: 'cards' | 'list') => void;
-  toasts: Toast[];
   notify: (kind: ToastKind, message: string) => void;
   dismiss: (id: number) => void;
   refreshProfile: () => Promise<void>;
@@ -411,7 +406,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       toggleTheme,
       viewMode,
       setViewMode,
-      toasts,
       notify,
       dismiss,
       refreshProfile,
@@ -420,8 +414,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       sessionNotice,
       clearSessionNotice,
     }),
-    [session, profile, loading, profileLoading, theme, toggleTheme, viewMode, setViewMode, toasts, notify, dismiss, refreshProfile, demoMode, sessionNotice, clearSessionNotice]
+    [session, profile, loading, profileLoading, theme, toggleTheme, viewMode, setViewMode, notify, dismiss, refreshProfile, demoMode, sessionNotice, clearSessionNotice]
   );
 
-  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+  return (
+    <AppContext.Provider value={value}>
+      <ToastContext.Provider value={toasts}>{children}</ToastContext.Provider>
+    </AppContext.Provider>
+  );
 }

@@ -155,6 +155,29 @@ export interface UserPreferences {
   updated_at: string;
 }
 
+export type SystemUpdateStatus = 'draft' | 'published';
+
+export interface SystemUpdate {
+  id: string;
+  version: string;
+  title: string;
+  description: string;
+  features: string[];
+  improvements: string[];
+  fixes: string[];
+  status: SystemUpdateStatus;
+  published_at: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SystemUpdateRead {
+  update_id: string;
+  user_id: string;
+  seen_at: string;
+}
+
 export interface ResponsibilityInfo {
   found: boolean;
   reason?: string;

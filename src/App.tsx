@@ -60,6 +60,10 @@ const SettingsPage = lazy(async () => {
   const m = await import('@/pages/Settings');
   return { default: m.SettingsPage };
 });
+const UpdatesPage = lazy(async () => {
+  const m = await import('@/pages/Updates');
+  return { default: m.UpdatesPage };
+});
 
 function RouteLoading() {
   return (
@@ -115,6 +119,7 @@ export default function App() {
           <Route path="/producao" element={<ProductionPage />} />
           <Route path="/ocorrencias" element={<OccurrencesPage />} />
           <Route path="/relatorios" element={<ReportsPage />} />
+          <Route path="/atualizacoes" element={<UpdatesPage />} />
           <Route path="/admin" element={<SettingsPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

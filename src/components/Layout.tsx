@@ -4,13 +4,13 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Briefcase, Users, HardHat, Wrench, Tags,
   Trophy, AlertTriangle, BarChart3, Settings, LogOut, Menu,
-  Sun, Moon, X, FlaskConical,
+  Sun, Moon, X, FlaskConical, Sparkles,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useApp } from '@/context/AppContext';
 import { supabase } from '@/lib/supabase';
 import { clearFormDraftsForUser } from '@/lib/useFormDraft';
-import type { UserRole } from '@/lib/types';
+import type { SystemUpdate, UserRole } from '@/lib/types';
 
 interface NavItem {
   to: string;
@@ -42,6 +42,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   {
     title: 'Configurações',
     items: [
+      { to: '/atualizacoes', label: 'Atualizações', icon: Sparkles },
       { to: '/admin', label: 'Administração', icon: Settings },
     ],
   },
@@ -65,6 +66,7 @@ interface SidebarContentProps {
   displayName: string;
   avatarLetter: string;
   roleLabel: string;
+  hasUnreadUpdate: boolean;
   onLogout: () => void;
   onNavigate?: () => void;
 }
@@ -77,6 +79,7 @@ const SidebarContent = memo(function SidebarContent({
   displayName,
   avatarLetter,
   roleLabel,
+  hasUnreadUpdate,
   onLogout,
   onNavigate,
 }: SidebarContentProps) {
@@ -206,6 +209,16 @@ const SidebarContent = memo(function SidebarContent({
                         <span className={cn('truncaté whitespace-nowrap transition-opacity duration-200 ease-out', isMobile || !collapsed ? 'max-w-[160px] opacity-100' : 'max-w-0 opacity-0')}>
                           {item.label}
                         </span>
+                        {item.to === '/atualizacoes' && hasUnreadUpdate && (
+                          <span
+                            className={cn(
+                              'h-2 w-2 shrink-0 rounded-full bg-brand-400 shadow-[0_0_0_3px_rgba(140,0,242,0.12)]',
+                              !isMobile && collapsed ? 'absolute right-2 top-2' : 'ml-auto'
+                            )}
+                            aria-label="Nova atualização"
+                            title="Nova atualização"
+                          />
+                        )}
                       </>
                     )}
                   </NavLink>
@@ -339,6 +352,94 @@ export function AppLayout() {
     }, 220);
   }, [cancelCollapse]);
 
+  const [latestUnreadUpdate, setLatestUnreadUpdate] = useState<SystemUpdate | null>(null);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const dismissedUpdateIdsRef = useRef<Set<string>>(new Set());
+  const autoShownUpdateIdsRef = useRef<Set<string>>(new Set());
+
+  const fetchUnreadUpdate = useCallback(async (opts?: { autoShow?: boolean }) => {
+    if (demoMode || !session?.user.id) {
+      setLatestUnreadUpdate(null);
+      return;
+    }
+    const { data: updates, error } = await supabase
+      .from('system_updates')
+      .select('*')
+      .eq('status', 'published')
+      .order('published_at', { ascending: false, nullsFirst: false })
+      .order('created_at', { ascending: false })
+      .limit(1);
+    if (error || !updates || updates.length === 0) {
+      if (!error) setLatestUnreadUpdate(null);
+      return;
+    }
+    const latest = updates[0] as SystemUpdate;
+    const { data: reads } = await supabase
+      .from('system_update_reads')
+      .select('update_id')
+      .eq('user_id', session.user.id)
+      .eq('update_id', latest.id)
+      .limit(1);
+    const isRead = !!(reads && reads.length > 0);
+    if (isRead) {
+      setLatestUnreadUpdate(null);
+      return;
+    }
+    setLatestUnreadUpdate(latest);
+
+    const canAutoShow = !!opts?.autoShow
+      && !dismissedUpdateIdsRef.current.has(latest.id)
+      && !autoShownUpdateIdsRef.current.has(latest.id)
+      && !updateModalOpen
+      && !document.querySelector('[role="dialog"]');
+    if (canAutoShow) {
+      autoShownUpdateIdsRef.current.add(latest.id);
+      setUpdateModalOpen(true);
+    }
+  }, [demoMode, session?.user.id, updateModalOpen]);
+
+  useEffect(() => {
+    void fetchUnreadUpdate({ autoShow: true });
+    const timer = window.setInterval(() => { void fetchUnreadUpdate({ autoShow: true }); }, 60_000);
+    const onVis = () => { if (document.visibilityState === 'visible') void fetchUnreadUpdate({ autoShow: true }); };
+    const onRead = () => { void fetchUnreadUpdate({ autoShow: false }); };
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('system-update-read', onRead as EventListener);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('system-update-read', onRead as EventListener);
+    };
+  }, [fetchUnreadUpdate]);
+
+  // Refresh indicator after viewing the updates page.
+  useEffect(() => {
+    if (location.pathname === '/atualizacoes') {
+      void fetchUnreadUpdate({ autoShow: false });
+    }
+  }, [location.pathname, location.search, fetchUnreadUpdate]);
+
+  const dismissUpdateModal = useCallback(() => {
+    if (latestUnreadUpdate) dismissedUpdateIdsRef.current.add(latestUnreadUpdate.id);
+    setUpdateModalOpen(false);
+  }, [latestUnreadUpdate]);
+
+  const markUpdateRead = useCallback(async (update: SystemUpdate) => {
+    if (!session?.user.id) return;
+    await supabase
+      .from('system_update_reads')
+      .upsert({ update_id: update.id, user_id: session.user.id }, { onConflict: 'update_id,user_id' });
+    setLatestUnreadUpdate((curr) => (curr?.id === update.id ? null : curr));
+  }, [session?.user.id]);
+
+  const openUpdateDetails = useCallback(async () => {
+    if (!latestUnreadUpdate) return;
+    const target = latestUnreadUpdate;
+    setUpdateModalOpen(false);
+    await markUpdateRead(target);
+    navigate(`/atualizacoes?highlight=${encodeURIComponent(target.id)}`);
+  }, [latestUnreadUpdate, markUpdateRead, navigate]);
+
   const handleSidebarClickCapture = useCallback((event: React.MouseEvent<HTMLElement>) => {
     if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
     if (!touchExpanded) {
@@ -395,8 +496,9 @@ export function AppLayout() {
     displayName,
     avatarLetter,
     roleLabel: roleLabel(profile?.role),
+    hasUnreadUpdate: !!latestUnreadUpdate,
     onLogout: handleLogout,
-  }), [avatarLetter, displayName, handleLogout, profile?.role, session]);
+  }), [avatarLetter, displayName, handleLogout, latestUnreadUpdate, profile?.role, session]);
 
   return (
     <div className="relative min-h-[100dvh] w-full overflow-x-hidden bg-slate-100 dark:bg-[#050506]">
@@ -550,6 +652,79 @@ export function AppLayout() {
       </div>
       </div>
 
+      {updateModalOpen && latestUnreadUpdate && createPortal(
+        <div className="fixed inset-0 z-[90] flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-slate-950/70 backdrop-blur-[2px]" onClick={dismissUpdateModal} />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Nova atualização disponível"
+            className="relative w-full max-w-lg overflow-hidden rounded-2xl border border-white/10 bg-[#121217] text-slate-100 shadow-2xl animate-scale-in"
+          >
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brand-500/80 to-transparent" />
+            <div className="pointer-events-none absolute -right-16 -top-16 h-40 w-40 rounded-full bg-brand-600/20 blur-3xl" />
+            <div className="pointer-events-none absolute -left-10 bottom-0 h-32 w-32 rounded-full bg-violet-500/10 blur-3xl" />
+
+            <div className="relative p-6 sm:p-7">
+              <div className="flex items-start justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-brand-500/30 bg-brand-500/10 text-brand-300 shadow-[0_0_24px_rgba(140,0,242,0.18)]">
+                    <Sparkles className="h-6 w-6" />
+                  </div>
+                  <span className="inline-flex items-center rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
+                    Nova versão
+                  </span>
+                </div>
+                <button
+                  onClick={dismissUpdateModal}
+                  className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/[0.06] hover:text-white"
+                  aria-label="Fechar aviso"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <p className="mt-5 text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-300/90">
+                Zuno atualizado
+              </p>
+              <h2 className="mt-2 text-2xl font-semibold tracking-tight text-white">
+                {latestUnreadUpdate.title}
+              </h2>
+              <p className="mt-3 text-sm leading-6 text-slate-300">
+                {latestUnreadUpdate.description || 'O Zuno recebeu novidades. Veja o que mudou nesta versão.'}
+              </p>
+
+              <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                <span className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-1 font-medium text-slate-300">
+                  Versão {latestUnreadUpdate.version}
+                </span>
+                {latestUnreadUpdate.published_at && (
+                  <span>Publicada em {new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short' }).format(new Date(latestUnreadUpdate.published_at))}</span>
+                )}
+              </div>
+
+              <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  onClick={dismissUpdateModal}
+                  className="inline-flex items-center justify-center rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-sm font-medium text-slate-200 transition-colors hover:bg-white/[0.07]"
+                >
+                  Agora não
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { void openUpdateDetails(); }}
+                  className="sigep-btn-primary justify-center"
+                >
+                  <Sparkles className="h-4 w-4" />
+                  Ver novidades
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
     </div>
   );
 }

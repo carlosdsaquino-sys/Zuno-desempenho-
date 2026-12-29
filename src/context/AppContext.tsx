@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabase';
 import type { Profile, UserPreferences } from '@/lib/types';
 import { AUTH_REQUIRED, DEMO_PROFILE } from '@/lib/authMode';
 import { clearFormDraftsForUser } from '@/lib/useFormDraft';
+import { initSoundUnlock, playErrorSound, playSuccessSound } from '@/lib/sound';
 import { ToastContext, type Toast, type ToastKind } from '@/context/ToastContext';
 import {
   APP_VERSION,
@@ -86,9 +87,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const demoMode = !AUTH_REQUIRED && !session;
 
+  useEffect(() => {
+    // Desbloqueia o áudio na primeira interação legítima, para operações assíncronas.
+    initSoundUnlock();
+  }, []);
+
   const notify = useCallback((kind: ToastKind, message: string) => {
     const id = Date.now() + Math.random();
     setToasts((prev) => [...prev, { id, kind, message }]);
+    if (kind === 'success') playSuccessSound();
+    else if (kind === 'error') playErrorSound();
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 4500);

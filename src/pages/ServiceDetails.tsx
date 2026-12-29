@@ -2,12 +2,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft, CalendarDays, HardHat, Pencil, Plus, Users, MapPin, Building2,
-  AlertTriangle, Trophy, History, Loader2, ShieldAlert, ShieldCheck,
+  AlertTriangle, CheckCircle2, Trophy, History, Loader2, ShieldAlert, ShieldCheck,
 } from 'lucide-react';import { supabase } from '@/lib/supabase';
 import { useApp } from '@/context/AppContext';
 import { logAction } from '@/services/audit';
+import { updateServiceField } from '@/services/serviceFields';
 import {
-  Badge, EmptyState, Field, Modal, Select, Spinner, TextArea, TextInput,
+  Badge, ConfirmDialog, EmptyState, Field, Modal, Select, Spinner, TextArea, TextInput,
 } from '@/components/ui';
 import { Reveal } from '@/components/Reveal';
 import { formatDate, formatDateTime, formatServiceCode, todayISO } from '@/lib/utils';
@@ -68,6 +69,20 @@ export function ServiceDetails() {
   const [editPoints, setEditPoints, editPointsDraft] = useFormDraft(`service-details:${recordId}:editPoints`, '0');
   const [creditWarn, setCreditWarn] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [finishModalOpen, setFinishModalOpen] = useState(false);
+  const [finishing, setFinishing] = useState(false);
+
+  const loadStatusHistory = useCallback(async (serviceId: string) => {
+    if (demoMode) { setStatusHistory([]); return; }
+    const { data: hist } = await supabase
+      .from('audit_logs')
+      .select('created_at, details')
+      .eq('entity', 'service')
+      .eq('entity_id', serviceId)
+      .order('created_at', { ascending: false })
+      .limit(10);
+    setStatusHistory((hist ?? []) as { created_at: string; details: Record<string, unknown> }[]);
+  }, [demoMode]);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -151,16 +166,9 @@ export function ServiceDetails() {
     setOccurrences((occRes.data ?? []) as Occurrence[]);
     setTeams((teações.data ?? []) as Team[]);
     setTechnicians((techRes.data ?? []) as Technician[]);
-    const { data: hist } = await supabase
-      .from('audit_logs')
-      .select('created_at, details')
-      .eq('entity', 'service')
-      .eq('entity_id', id)
-      .order('created_at', { ascending: false })
-      .limit(10);
-    setStatusHistory((hist ?? []) as { created_at: string; details: Record<string, unknown> }[]);
+    await loadStatusHistory(id);
     setLoading(false);
-  }, [id, notify, demoMode]);
+  }, [id, notify, demoMode, loadStatusHistory]);
 
   useEffect(() => {
     load();
@@ -266,6 +274,29 @@ export function ServiceDetails() {
     finally { setSavingEdit(false); }
   };
 
+  /** Reutiliza a mesma atualização de status usada no painel; não altera pontos, visitas nem créditos. */
+  const handleFinishService = async () => {
+    if (!service || !profile || finishing || service.status === 'concluido') return;
+    setFinishing(true);
+    try {
+      const updated = await updateServiceField(service, 'status', 'concluido', {
+        demoMode,
+        userId: profile.id,
+        userEmail: profile.email,
+      });
+      setService(updated);
+      setFinishModalOpen(false);
+      notify('success', demoMode
+        ? 'Serviço marcado como concluído localmente (modo demonstração).'
+        : 'Serviço concluído com sucesso.');
+      void loadStatusHistory(service.id);
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Não foi possível concluir o serviço.');
+    } finally {
+      setFinishing(false);
+    }
+  };
+
   if (loading) return <Spinner label="Carregando serviço..." />;
   if (!service) {
     return (
@@ -303,10 +334,18 @@ export function ServiceDetails() {
           </Reveal>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Badge color={STATUS_BADGE[service.status]}>{SERVICE_STATUS_LABELS[service.status]}</Badge>
+          <Badge color={STATUS_BADGE[service.status]}>
+            {service.status === 'concluido' && <CheckCircle2 className="mr-1 h-3.5 w-3.5 align-[-2px]" aria-hidden="true" />}
+            {SERVICE_STATUS_LABELS[service.status]}
+          </Badge>
           <Badge color={service.priority === 'urgente' ? 'red' : service.priority === 'alta' ? 'orange' : service.priority === 'media' ? 'yellow' : 'green'}>
             {SERVICE_PRIORITY_LABELS[service.priority]}
           </Badge>
+          {!!profile && service.status !== 'concluido' && (
+            <button type="button" onClick={() => setFinishModalOpen(true)} className="sigep-btn-success" title="Finalizar ordem de serviço">
+              <CheckCircle2 className="h-4 w-4" /> Finalizar serviço
+            </button>
+          )}
           <button onClick={openEdit} className="sigep-btn-secondary">
             <Pencil className="h-4 w-4" /> Editar
           </button>
@@ -541,6 +580,18 @@ export function ServiceDetails() {
           </button>
         </div>
       </Modal>
+
+      <ConfirmDialog
+        open={finishModalOpen}
+        kind="success"
+        title="Finalizar esta ordem de serviço?"
+        message="Tem certeza de que deseja marcar esta ordem de serviço como concluída? Essa ação atualizará o status da OS."
+        confirmLabel="Confirmar finalização"
+        cancelLabel="Cancelar"
+        busy={finishing}
+        onConfirm={() => { void handleFinishService(); }}
+        onCancel={() => { if (!finishing) setFinishModalOpen(false); }}
+      />
 
       {/* Edit modal */}
       <Modal open={editModal} onClose={requestloseEdit} title={`Editar ${formatServiceCode(service.code)}`}>

@@ -17,6 +17,7 @@ import {
 } from '@/lib/types';
 import { demoInsert, demoList, demoNextCode, demoUpdate } from '@/lib/demoStore';
 import { confirmDiscardChanges, hasFormDraft, readFormDraft, useFormDraft } from '@/lib/useFormDraft';
+import { useErrorSound } from '@/lib/useErrorSound';
 import { FormDraftStatus } from '@/components/FormDraftStatus';
 
 interface FormState {
@@ -86,6 +87,10 @@ export function ServicesPage() {
   const [quickSegmentName, setQuickSegmentName, quickSegmentDraft] = useFormDraft('services:quickSegmentName', '');
   const [quickSegmentError, setQuickSegmentError] = useState('');
   const [quickSegmentSaving, setQuickSegmentSaving] = useState(false);
+  useErrorSound(errors);
+  useErrorSound(quickClientErrors);
+  useErrorSound(quickCategoryError);
+  useErrorSound(quickSegmentError);
 
   useEffect(() => {
     setPage(1);

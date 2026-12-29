@@ -11,6 +11,26 @@ const RELOAD_GUARD_PREFIX = 'zuno_version_reload';
 const VERSION_URL = '/version.json';
 
 export const APP_VERSION: string = __APP_VERSION__;
+export const APP_DISPLAY_VERSION: string = __ZUNO_DISPLAY_VERSION__;
+
+const FRIENDLY_VERSION_RE = /^\d+(?:\.\d+){0,3}(?:[-+][0-9A-Za-z.-]+)?$/;
+
+/** Nunca exibe UUID/SHA como versão amigável. */
+export function isFriendlyVersion(value: string | null | undefined): boolean {
+  return !!value && FRIENDLY_VERSION_RE.test(value.trim());
+}
+
+/** Prioriza a versão configurada do build; fallback para a última versão publicada. */
+export function resolveDisplayVersion(latestPublishedVersion?: string | null): string | null {
+  if (isFriendlyVersion(APP_DISPLAY_VERSION)) return APP_DISPLAY_VERSION.trim();
+  if (isFriendlyVersion(latestPublishedVersion)) return latestPublishedVersion!.trim();
+  return null;
+}
+
+/** Resumo curto do identificador técnico do bundle, preservando o valor completo no tooltip. */
+export function formatBundleIdentifier(identifier: string): string {
+  return identifier.length > 12 ? `${identifier.slice(0, 8)}…` : identifier;
+}
 
 export const UPDATE_MESSAGE =
   'Uma nova atualização do Zuno Desempenho está disponível. Para garantir o funcionamento correto, você será desconectado e precisará entrar novamente.';

@@ -15,6 +15,7 @@ import {
 } from '@/lib/types';
 import { demoInsert, demoList, demoUpdate } from '@/lib/demoStore';
 import { confirmDiscardChanges, hasFormDraft, useFormDraft } from '@/lib/useFormDraft';
+import { useErrorSound } from '@/lib/useErrorSound';
 import { FormDraftStatus } from '@/components/FormDraftStatus';
 
 interface OccForm {
@@ -49,6 +50,7 @@ export function OccurrencesPage() {
   const emptyForm: OccForm = { service_id: '', segment_id: '', occurred_date: todayISO(), description: '', justification: '', points_deducted: '' };
   const [form, setForm, formDraft] = useFormDraft<OccForm>('occurrences:new:form', emptyForm);
   const [errors, setErrors] = useState<Partial<Record<keyof OccForm, string>>>({});
+  useErrorSound(errors);
   const [checking, setChecking] = useState(false);
   const [responsibility, setResponsibility] = useState<ResponsibilityInfo | null>(null);
   const [submitKey, , submitKeyDraft] = useFormDraft('occurrences:new:submitKey', crypto.randomUUID());

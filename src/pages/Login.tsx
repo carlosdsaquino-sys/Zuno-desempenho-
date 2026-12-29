@@ -1,4 +1,5 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useErrorSound } from '@/lib/useErrorSound';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertCircle, ArrowLeft, BarChart3, Briefcase, CheckCircle2, Eye, EyeOff,
@@ -7,6 +8,7 @@ import {
 import { supabase } from '@/lib/supabase';
 import { Field, TextInput } from '@/components/ui';
 import { useApp } from '@/context/AppContext';
+import { playSuccessSound } from '@/lib/sound';
 import { cn, isValidEmail } from '@/lib/utils';
 
 function authErrorMessage(message: string): string {
@@ -75,6 +77,9 @@ export function Login() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+
+  useErrorSound(error);
+  useEffect(() => { if (success) playSuccessSound(); }, [success]);
 
   const resetMessages = () => { setError(null); setSuccess(null); };
 
@@ -259,6 +264,9 @@ export function ResetPassword() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+
+  useErrorSound(error);
+  useEffect(() => { if (success) playSuccessSound(); }, [success]);
 
   const handleReset = async (event: FormEvent) => {
     event.preventDefault();

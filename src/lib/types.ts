@@ -9,6 +9,7 @@ export interface Profile {
   phone: string;
   role: UserRole;
   active: boolean;
+  avatar_url: string | null;
   created_at: string;
 }
 

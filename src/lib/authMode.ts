@@ -7,6 +7,7 @@ export const DEMO_PROFILE = {
   phone: '',
   role: 'admin' as const,
   active: true,
+  avatar_url: null,
   created_at: new Date(0).toISOString(),
 };
 

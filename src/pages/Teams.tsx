@@ -10,6 +10,7 @@ import { formatDate } from '@/lib/utils';
 import type { Team, TeamMember, Technician } from '@/lib/types';
 import { demoInsert, demoList, demoUpdate } from '@/lib/demoStore';
 import { confirmDiscardChanges, hasFormDraft, useFormDraft } from '@/lib/useFormDraft';
+import { useErrorSound } from '@/lib/useErrorSound';
 import { FormDraftStatus } from '@/components/FormDraftStatus';
 
 interface FormState {
@@ -33,6 +34,7 @@ export function TeamsPage() {
   const draftKey = `teams:${editing?.id ?? 'new'}:form`;
   const [form, setForm, formDraft] = useFormDraft<FormState>(draftKey, { ...empty });
   const [errors, setErrors] = useState<Partial<Record<keyof FormState, string>>>({});
+  useErrorSound(errors);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Team | null>(null);
   const [membersTarget, setMembersTarget, membersTargetDraft] = useFormDraft<Team | null>('teams:membersTarget', null);

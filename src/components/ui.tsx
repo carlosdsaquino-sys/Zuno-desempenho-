@@ -147,7 +147,7 @@ const DIALOG_TONE_META: Record<DialogTone, { icon: typeof Info; iconCls: string;
   success: {
     icon: CheckCircle2,
     iconCls: 'border-emerald-200 bg-emerald-50 text-emerald-600 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-400',
-    confirmCls: 'sigep-btn-primary',
+    confirmCls: 'sigep-btn-success',
     glow: 'via-emerald-500/70',
   },
   error: {

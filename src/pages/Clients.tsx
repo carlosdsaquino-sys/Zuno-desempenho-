@@ -11,6 +11,7 @@ import { formatDate, isValidEmail } from '@/lib/utils';
 import type { Client, Service } from '@/lib/types';
 import { demoDelete, demoInsert, demoList, demoUpdate } from '@/lib/demoStore';
 import { confirmDiscardChanges, hasFormDraft, useFormDraft } from '@/lib/useFormDraft';
+import { useErrorSound } from '@/lib/useErrorSound';
 import { FormDraftStatus } from '@/components/FormDraftStatus';
 
 interface FormState {
@@ -37,6 +38,7 @@ export function ClientsPage() {
   const draftKey = `clients:${editing?.id ?? 'new'}:form`;
   const [form, setForm, formDraft] = useFormDraft<FormState>(draftKey, { ...empty });
   const [errors, setErrors] = useState<Partial<Record<keyof FormState, string>>>({});
+  useErrorSound(errors);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Client | null>(null);
   const [historyTarget, setHistoryTarget] = useState<Client | null>(null);

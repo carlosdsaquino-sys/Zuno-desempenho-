@@ -10,6 +10,7 @@ import { isValidEmail } from '@/lib/utils';
 import type { Technician, Team } from '@/lib/types';
 import { demoInsert, demoList, demoUpdate } from '@/lib/demoStore';
 import { confirmDiscardChanges, hasFormDraft, useFormDraft } from '@/lib/useFormDraft';
+import { useErrorSound } from '@/lib/useErrorSound';
 import { FormDraftStatus } from '@/components/FormDraftStatus';
 
 interface FormState {
@@ -36,6 +37,7 @@ export function TechniciansPage() {
   const draftKey = `technicians:${editing?.id ?? 'new'}:form`;
   const [form, setForm, formDraft] = useFormDraft<FormState>(draftKey, { ...empty });
   const [errors, setErrors] = useState<Partial<Record<keyof FormState, string>>>({});
+  useErrorSound(errors);
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {

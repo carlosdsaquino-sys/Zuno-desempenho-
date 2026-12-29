@@ -7,6 +7,7 @@ import {
   Sun, Moon, X, FlaskConical, Sparkles,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { Avatar } from '@/components/Avatar';
 import { useApp } from '@/context/AppContext';
 import { supabase } from '@/lib/supabase';
 import { clearFormDraftsForUser } from '@/lib/useFormDraft';
@@ -33,7 +34,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   {
     title: 'Gestão e desempenho',
     items: [
-      { to: '/configuracoes', label: 'Categorias e Segmentos', icon: Tags },
+      { to: '/configuracoes', label: 'Categorias e Segmentos', icon: Tags, roles: ['admin'] },
       { to: '/producao', label: 'Produção e Pontos', icon: Trophy },
       { to: '/ocorrencias', label: 'Ocorrências', icon: AlertTriangle },
       { to: '/relatorios', label: 'Relatórios', icon: BarChart3 },
@@ -42,8 +43,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   {
     title: 'Configurações',
     items: [
-      { to: '/atualizacoes', label: 'Atualizações', icon: Sparkles },
-      { to: '/admin', label: 'Administração', icon: Settings },
+      { to: '/admin', label: 'Configurações', icon: Settings },
     ],
   },
 ];
@@ -65,6 +65,8 @@ interface SidebarContentProps {
   sessionActive: boolean;
   displayName: string;
   avatarLetter: string;
+  avatarUrl?: string | null;
+  avatarVariant?: 'gradient' | 'demo';
   roleLabel: string;
   hasUnreadUpdate: boolean;
   onLogout: () => void;
@@ -78,6 +80,8 @@ const SidebarContent = memo(function SidebarContent({
   sessionActive,
   displayName,
   avatarLetter,
+  avatarUrl,
+  avatarVariant,
   roleLabel,
   hasUnreadUpdate,
   onLogout,
@@ -209,7 +213,7 @@ const SidebarContent = memo(function SidebarContent({
                         <span className={cn('truncaté whitespace-nowrap transition-opacity duration-200 ease-out', isMobile || !collapsed ? 'max-w-[160px] opacity-100' : 'max-w-0 opacity-0')}>
                           {item.label}
                         </span>
-                        {item.to === '/atualizacoes' && hasUnreadUpdate && (
+                        {item.to === '/admin' && hasUnreadUpdate && (
                           <span
                             className={cn(
                               'h-2 w-2 shrink-0 rounded-full bg-brand-400 shadow-[0_0_0_3px_rgba(140,0,242,0.12)]',
@@ -244,9 +248,13 @@ const SidebarContent = memo(function SidebarContent({
             )}
             title={!isMobile ? displayName : undefined}
           >
-            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-brand-700 text-sm font-semibold text-white shadow-[0_8px_20px_-10px_rgba(140,0,242,0.9)] ring-2 ring-white/80 dark:ring-white/10">
-              {avatarLetter}
-            </div>
+            <Avatar
+              name={displayName}
+              avatarUrl={avatarUrl}
+              initial={avatarLetter}
+              variant={avatarVariant}
+              className="h-9 w-9 rounded-full text-sm shadow-[0_8px_20px_-10px_rgba(140,0,242,0.9)] ring-2 ring-white/80 dark:ring-white/10"
+            />
             {sessionActive && (
               <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-500 dark:border-[#0B0B0F]" aria-hidden="true" />
             )}
@@ -412,9 +420,9 @@ export function AppLayout() {
     };
   }, [fetchUnreadUpdate]);
 
-  // Refresh indicator after viewing the updates page.
+  // Atualiza o indicador ao abrir "Sobre o Zuno" (inclusive via "Ver novidades").
   useEffect(() => {
-    if (location.pathname === '/atualizacoes') {
+    if (location.pathname === '/admin' && (location.search.includes('category=about') || location.search.includes('highlight='))) {
       void fetchUnreadUpdate({ autoShow: false });
     }
   }, [location.pathname, location.search, fetchUnreadUpdate]);
@@ -437,7 +445,7 @@ export function AppLayout() {
     const target = latestUnreadUpdate;
     setUpdateModalOpen(false);
     await markUpdateRead(target);
-    navigate(`/atualizacoes?highlight=${encodeURIComponent(target.id)}`);
+    navigate(`/admin?category=about&highlight=${encodeURIComponent(target.id)}`);
   }, [latestUnreadUpdate, markUpdateRead, navigate]);
 
   const handleSidebarClickCapture = useCallback((event: React.MouseEvent<HTMLElement>) => {
@@ -495,10 +503,12 @@ export function AppLayout() {
     sessionActive: !!session,
     displayName,
     avatarLetter,
+    avatarUrl: demoMode ? null : profile?.avatar_url,
+    avatarVariant: demoMode ? 'demo' : 'gradient',
     roleLabel: roleLabel(profile?.role),
     hasUnreadUpdate: !!latestUnreadUpdate,
     onLogout: handleLogout,
-  }), [avatarLetter, displayName, handleLogout, latestUnreadUpdate, profile?.role, session]);
+  }), [avatarLetter, demoMode, displayName, handleLogout, latestUnreadUpdate, profile?.avatar_url, profile?.role, session]);
 
   return (
     <div className="relative min-h-[100dvh] w-full overflow-x-hidden bg-slate-100 dark:bg-[#050506]">
@@ -616,12 +626,13 @@ export function AppLayout() {
                   {demoMode ? 'Demonstração' : roleLabel(profile?.role)}
                 </p>
               </div>
-              <div className={cn(
-                'flex h-9 w-9 items-center justify-center rounded-full text-sm font-semibold text-white shadow-[0_8px_20px_-10px_rgba(140,0,242,0.9)] ring-2 ring-white/90 dark:ring-white/10',
-                demoMode ? 'bg-gradient-to-br from-amber-500 to-amber-700' : 'bg-gradient-to-br from-brand-500 to-brand-700'
-              )}>
-                {avatarLetter}
-              </div>
+              <Avatar
+                name={displayName}
+                avatarUrl={demoMode ? null : profile?.avatar_url}
+                initial={avatarLetter}
+                variant={demoMode ? 'demo' : 'gradient'}
+                className="h-9 w-9 rounded-full text-sm shadow-[0_8px_20px_-10px_rgba(140,0,242,0.9)] ring-2 ring-white/90 dark:ring-white/10"
+              />
             </button>
             {menuOpen && (
               <div className="absolute right-0 mt-2 w-64 overflow-hidden rounded-2xl border border-slate-200 bg-white/95 py-1.5 shadow-2xl animate-scale-in dark:border-white/10 dark:bg-[#101014]">
